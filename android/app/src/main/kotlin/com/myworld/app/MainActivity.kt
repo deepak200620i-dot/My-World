@@ -1,0 +1,103 @@
+package com.myworld.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Games
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.myworld.core.designsystem.theme.MyWorldTheme
+import com.myworld.feature.chat.ChatRoute
+import com.myworld.feature.games.GamesRoute
+import com.myworld.feature.home.HomeRoute
+import com.myworld.feature.settings.SettingsRoute
+import com.myworld.feature.together.TogetherRoute
+import dagger.hilt.android.AndroidEntryPoint
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MyWorldTheme {
+                MyWorldShell()
+            }
+        }
+    }
+}
+
+private enum class TopDestination(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+) {
+    HOME("home", "Home", Icons.Outlined.FavoriteBorder),
+    CHAT("chat", "Chat", Icons.Outlined.ChatBubbleOutline),
+    GAMES("games", "Games", Icons.Outlined.Games),
+    TOGETHER("together", "Together", Icons.Outlined.Event),
+    SETTINGS("settings", "Settings", Icons.Outlined.Settings),
+}
+
+@Composable
+private fun MyWorldShell() {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = backStackEntry?.destination
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                TopDestination.entries.forEach { dest ->
+                    val selected = currentDestination?.hierarchy?.any { it.route == dest.route } == true
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                            navController.navigate(dest.route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = { Icon(imageVector = dest.icon, contentDescription = dest.label) },
+                        label = { Text(dest.label) },
+                    )
+                }
+            }
+        },
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = TopDestination.HOME.route,
+            modifier = Modifier.padding(innerPadding),
+        ) {
+            composable(TopDestination.HOME.route) { HomeRoute() }
+            composable(TopDestination.CHAT.route) { ChatRoute() }
+            composable(TopDestination.GAMES.route) { GamesRoute() }
+            composable(TopDestination.TOGETHER.route) { TogetherRoute() }
+            composable(TopDestination.SETTINGS.route) { SettingsRoute() }
+        }
+    }
+}

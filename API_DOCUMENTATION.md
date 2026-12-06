@@ -1,0 +1,50 @@
+# API Documentation — My World (`/api/v1`)
+
+All endpoints require `Authorization: Bearer <access_jwt>` unless marked `[Public]`, enforce `CoupleAuthorizationService` for couple-scoped paths, and return structured errors:
+```json
+{
+  "code": "ERROR_CODE",
+  "message": "Human-readable safe summary",
+  "traceId": "req-uuid",
+  "timestamp": "2026-12-06T16:30:00Z"
+}
+```
+
+## 1. System & Health
+- `GET /api/v1/system/health` `[Public]` — Liveness & service status (`200 OK`).
+
+## 2. Authentication & Identity (M1)
+- `POST /api/v1/auth/google` `[Public]` — Exchanges verified Google ID token for `{ accessToken, refreshToken, user }`. Rate-limited.
+- `POST /api/v1/auth/refresh` `[Public]` — Rotates refresh token; revokes family on reuse detection.
+- `POST /api/v1/auth/logout` — Revokes current device refresh token and FCM registration.
+- `DELETE /api/v1/users/me` — Initiates account deletion & cleanup.
+
+## 3. Couple Space & Invites (M1–M2)
+- `POST /api/v1/couples` — Creates a new `CoupleSpace` (`CREATOR`). Fails `409` if user already has an active couple.
+- `POST /api/v1/couples/{coupleId}/invites` — Generates single-use random invite code/link (hashed in DB, 24h expiry).
+- `DELETE /api/v1/couples/{coupleId}/invites/{inviteId}` — Revokes an unused invite.
+- `POST /api/v1/couples/join` — Redeems invite code (`PARTNER`), atomically linking the 2nd user.
+- `POST /api/v1/couples/{coupleId}/unlink` — Unlinks couple space with confirmation flag.
+- `GET /api/v1/couples/{coupleId}` — Returns couple state, partner info, shared nicknames, themes, Love Clock timestamp.
+- `PATCH /api/v1/couples/{coupleId}/settings` — Updates shared themes, Love Clock date/mode, or shared nicknames with `expectedVersion` optimistic concurrency (`409` on stale version).
+
+## 4. Messaging & Reconciliation (M3)
+- `POST /api/v1/couples/{coupleId}/messages` — Idempotent send (`clientMessageId` UUID). Persists to PostgreSQL with monotonic `serverSequence`, triggers WS fan-out + FCM wake-up.
+- `GET /api/v1/couples/{coupleId}/messages?afterSeq={seq}&limit={n}` — Forward cursor reconciliation (reconnect/FCM wake).
+- `GET /api/v1/couples/{coupleId}/messages?beforeSeq={seq}&limit={n}` — Reverse history pagination.
+- `POST /api/v1/couples/{coupleId}/messages/ack-delivered` — Batch marks messages delivered (`recipientId != senderId`).
+- `POST /api/v1/couples/{coupleId}/messages/ack-read` — Batch marks messages read (if read receipts enabled).
+- `DELETE /api/v1/couples/{coupleId}/messages/{messageId}?scope=SELF|EVERYONE` — Enforces `<= 10 minutes after seen` rule for `EVERYONE`.
+
+## 5. Media (M4, Max 200 MB, Multipart)
+- `POST /api/v1/couples/{coupleId}/media/upload-intent` — Validates MIME/size (`<= 209,715,200` bytes); returns single presigned PUT (`<= 5 MB`) or S3 multipart part URLs (`> 5 MB`).
+- `POST /api/v1/couples/{coupleId}/media/{mediaId}/complete` — Finalizes multipart upload, checks magic bytes, marks `READY`.
+- `GET /api/v1/couples/{coupleId}/media/{mediaId}/download-url` — Returns short-lived (5–15 min) presigned GET URL.
+
+## 6. Mood, Calendar, Virtual Dates, Calling & Games (M2, M5–M8)
+- `PUT /api/v1/couples/{coupleId}/mood` | `DELETE /api/v1/couples/{coupleId}/mood`
+- `GET/POST/PATCH/DELETE /api/v1/couples/{coupleId}/calendar/events`
+- `GET/POST/PATCH /api/v1/couples/{coupleId}/virtual-dates`
+- `POST /api/v1/couples/{coupleId}/calls` — Creates call session + ephemeral TURN credentials.
+- `POST /api/v1/couples/{coupleId}/games` | `POST /api/v1/couples/{coupleId}/games/{sessionId}/moves` | `GET /api/v1/couples/{coupleId}/games/{sessionId}`
+- `PUT /api/v1/devices/fcm-token` | `PUT /api/v1/notifications/preferences`

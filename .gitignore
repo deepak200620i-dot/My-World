@@ -1,0 +1,24 @@
+# Environments & Secrets
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+google-services.json
+firebase-service-account*.json
+
+# Android / Gradle
+android/local.properties
+local.properties
+.gradle/
+**/build/
+**/.cxx/
+captures/
+
+# IDEs & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
