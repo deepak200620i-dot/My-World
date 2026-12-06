@@ -13,6 +13,14 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+app:
+  auth:
+    jwt-secret: ${JWT_SIGNING_SECRET:}
+    google-client-ids: ${GOOGLE_CLIENT_IDS:}
+    access-token-ttl-minutes: 15
+    refresh-token-ttl-days: 30
+    invite-ttl-hours: 24
+
 management:
   endpoints:
     web:

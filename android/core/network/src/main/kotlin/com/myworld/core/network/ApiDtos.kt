@@ -1,0 +1,156 @@
+package com.myworld.core.network
+
+import com.myworld.core.model.CoupleMember
+import com.myworld.core.model.CoupleSpace
+import com.myworld.core.model.CoupleStatus
+import com.myworld.core.model.CreatedInvite
+import com.myworld.core.model.LoveClockDateMode
+import com.myworld.core.model.PendingInviteSummary
+import com.myworld.core.model.UserProfile
+import kotlinx.serialization.Serializable
+
+data class BackendEndpointConfig(
+    val apiBaseUrl: String,
+    val googleWebClientId: String,
+)
+
+@Serializable
+data class ApiErrorDto(
+    val code: String = "UNKNOWN",
+    val message: String = "Request failed",
+)
+
+@Serializable
+data class GoogleSignInRequestDto(
+    val idToken: String,
+    val deviceId: String,
+)
+
+@Serializable
+data class RefreshTokenRequestDto(
+    val refreshToken: String,
+)
+
+@Serializable
+data class LogoutRequestDto(
+    val refreshToken: String? = null,
+)
+
+@Serializable
+data class UpdateProfileRequestDto(
+    val displayName: String,
+)
+
+@Serializable
+data class UserProfileDto(
+    val id: String,
+    val email: String,
+    val displayName: String,
+    val avatarObjectKey: String? = null,
+) {
+    fun toDomain() = UserProfile(
+        id = id,
+        email = email,
+        displayName = displayName,
+        avatarObjectKey = avatarObjectKey,
+    )
+}
+
+@Serializable
+data class AuthTokensResponseDto(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresInSeconds: Long,
+    val user: UserProfileDto,
+)
+
+@Serializable
+data class CoupleMemberDto(
+    val userId: String,
+    val displayName: String,
+    val avatarObjectKey: String? = null,
+    val role: String,
+    val sharedNickname: String? = null,
+    val joinedAt: String,
+) {
+    fun toDomain() = CoupleMember(
+        userId = userId,
+        displayName = displayName,
+        avatarObjectKey = avatarObjectKey,
+        role = role,
+        sharedNickname = sharedNickname,
+        joinedAtIso = joinedAt,
+    )
+}
+
+@Serializable
+data class PendingInviteSummaryDto(
+    val inviteId: String,
+    val expiresAt: String,
+    val createdAt: String,
+) {
+    fun toDomain() = PendingInviteSummary(
+        inviteId = inviteId,
+        expiresAtIso = expiresAt,
+        createdAtIso = createdAt,
+    )
+}
+
+@Serializable
+data class CoupleSpaceDto(
+    val id: String,
+    val status: String,
+    val relationshipStartAt: String? = null,
+    val relationshipDateMode: String = "DATE_ONLY",
+    val relationshipTimezone: String = "UTC",
+    val sharedThemeId: String = "pastel_rose",
+    val loveClockThemeId: String = "pastel_dream",
+    val version: Long = 0,
+    val members: List<CoupleMemberDto> = emptyList(),
+    val activeInvite: PendingInviteSummaryDto? = null,
+) {
+    fun toDomain() = CoupleSpace(
+        id = id,
+        status = runCatching { CoupleStatus.valueOf(status) }.getOrDefault(CoupleStatus.PENDING_PARTNER),
+        relationshipStartAtIso = relationshipStartAt,
+        relationshipDateMode = runCatching { LoveClockDateMode.valueOf(relationshipDateMode) }
+            .getOrDefault(LoveClockDateMode.DATE_ONLY),
+        relationshipTimezone = relationshipTimezone,
+        sharedThemeId = sharedThemeId,
+        loveClockThemeId = loveClockThemeId,
+        version = version,
+        members = members.map { it.toDomain() },
+        activeInvite = activeInvite?.toDomain(),
+    )
+}
+
+@Serializable
+data class CreatedInviteResponseDto(
+    val inviteId: String,
+    val coupleId: String,
+    val inviteCode: String,
+    val expiresAt: String,
+) {
+    fun toDomain() = CreatedInvite(
+        inviteId = inviteId,
+        coupleId = coupleId,
+        inviteCode = inviteCode,
+        expiresAtIso = expiresAt,
+    )
+}
+
+@Serializable
+data class JoinCoupleRequestDto(
+    val inviteCode: String,
+)
+
+@Serializable
+data class UnlinkCoupleRequestDto(
+    val confirm: Boolean,
+)
+
+class ApiException(
+    val httpStatus: Int,
+    val errorCode: String,
+    override val message: String,
+) : RuntimeException(message)

@@ -7,8 +7,8 @@ All migrations are managed via **Flyway** (`backend/src/main/resources/db/migrat
 ### Core Entities & Invariants
 1. **`users`**
    - `id UUID PK`, `google_sub VARCHAR(128) UNIQUE NOT NULL`, `email VARCHAR(255) NOT NULL`, `display_name VARCHAR(80) NOT NULL`, `avatar_object_key VARCHAR(255)`, `account_status VARCHAR(24) NOT NULL` (`ACTIVE`, `DELETION_PENDING`, `DELETED`), `created_at TIMESTAMPTZ NOT NULL`, `deleted_at TIMESTAMPTZ`.
-2. **`refresh_tokens`**
-   - `id UUID PK`, `user_id UUID FK -> users(id)`, `token_hash VARCHAR(64) UNIQUE NOT NULL`, `device_id VARCHAR(128) NOT NULL`, `expires_at TIMESTAMPTZ NOT NULL`, `revoked_at TIMESTAMPTZ`.
+2. **`refresh_tokens`** *(updated in `V2__m1_auth_and_invite_hardening.sql`)*
+   - `id UUID PK`, `user_id UUID FK -> users(id)`, `token_hash VARCHAR(64) UNIQUE NOT NULL`, `device_id VARCHAR(128) NOT NULL`, `token_family_id UUID NOT NULL`, `replaced_by_token_id UUID FK -> refresh_tokens(id)`, `expires_at TIMESTAMPTZ NOT NULL`, `revoked_at TIMESTAMPTZ`.
 3. **`couple_spaces`**
    - `id UUID PK`, `status VARCHAR(24) NOT NULL` (`PENDING_PARTNER`, `ACTIVE`, `UNLINKED`), `relationship_start_at TIMESTAMPTZ`, `relationship_date_mode VARCHAR(16)` (`DATE_ONLY`, `EXACT_INSTANT`), `relationship_timezone VARCHAR(64)`, `shared_theme_id VARCHAR(48) NOT NULL`, `love_clock_theme_id VARCHAR(48) NOT NULL`, `next_message_seq BIGINT NOT NULL DEFAULT 0`, `version BIGINT NOT NULL DEFAULT 0`, `created_at TIMESTAMPTZ NOT NULL`, `unlinked_at TIMESTAMPTZ`.
 4. **`couple_members`**

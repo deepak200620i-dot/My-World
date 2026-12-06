@@ -1,19 +1,18 @@
 # Project Status — My World
 
-**Current Phase:** Milestone 0 Complete — Ready for Owner Review & Milestone 1 Approval  
+**Current Phase:** Milestone 1 Complete — Ready for Owner Review & Milestone 2 Approval  
 **App Package:** `com.myworld.app`  
 **Owner-Confirmed Scope:** Full Blueprint feature set in v1.0, delivered sequentially through M0 -> M9 vertical slices.
 
 ## Completed Features
 - Architecture analysis and product requirement baseline from `Couple_Companion_Project_Blueprint.docx`.
-- **Milestone 0 Complete:**
-  - `progress.md` and all 11 living docs initialized.
-  - `infra/docker-compose.yml` (PostgreSQL 16 + MinIO) and `.env.example`.
-  - `backend/` Spring Boot 3.4 + Kotlin + Java 21 modular monolith skeleton with Flyway `V1__init_core_schema.sql`, `SecurityConfig`, `SystemHealthController`, `DeleteForEveryonePolicy` (`7/7` tests passing).
-  - `android/` 15-module Jetpack Compose project (`minSdk = 29`, `targetSdk = 36`) with `MyWorldTheme`, `MyWorldDatabase` + `OutboxReconciler`, `BoundedImageLoaderFactory`, `MyWorldNotificationChannels`, `LoveClockCalculator`, and 5-tab shell (`:app:assembleDebug` + `4/4` unit tests passing).
+- **Milestone 0 Complete:** Living docs, `infra/docker-compose.yml`, `backend/` & 15-module `android/` skeletons, `V1` Flyway schema, outbox & Love Clock spikes.
+- **Milestone 1 Complete:**
+  - Backend `identity` & `couple` modules: Google ID token verifier (`NimbusGoogleTokenVerifier`), HS256 JWT + rotating refresh tokens with reuse family revocation (`V2` Flyway migration), rate limiting, `/users/me` profile & account deletion, atomic `CoupleSpace` creation, SHA-256 single-use `MW-XXXX-XXXX` invites, `CoupleAuthorizationService`, unlink flow (`18/18` unit/WebMvc tests passing; `CoupleIntegrationTest` Testcontainers suite ready).
+  - Android `:core:network` (`AndroidKeystoreTokenStore` AES-256-GCM, `TokenRefreshAuthenticator`, `MyWorldApiClient`, `SessionRepository`), `:feature:auth-linking` (Credential Manager Google Sign-In, Create/Copy/Share/Revoke Invite, Join Space), `:feature:settings` (Display Name edit, Unlink & Delete Account confirmations), and `:app` session gate (`:app:assembleDebug` + `6/6` unit tests passing).
 
 ## Pending Milestones
-- **M1:** Google Sign-In, Couple Space creation, single-use invite linking, unlinking, profile.
+- **M2:** Home & Shared Settings (Love Clock + Themes, Partner Avatars, Mood Status, Shared Chat Theme & Nicknames).
 - **M2:** Home screen, Love Clock (+ themes), partner avatars, Mood Status, shared chat themes & nicknames.
 - **M3:** Durable text chat, Room outbox, idempotency, receipts, cursor sync, FCM wake-up, delete-for-everyone (<=10 min after seen).
 - **M4:** 200 MB multipart private uploads (photos, videos, voice notes, allowlisted files), curated stickers & licensed GIFs.

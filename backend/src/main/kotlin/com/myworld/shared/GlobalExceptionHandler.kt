@@ -10,6 +10,25 @@ import java.util.UUID
 @RestControllerAdvice
 class GlobalExceptionHandler {
 
+    @ExceptionHandler(DomainException::class)
+    fun handleDomain(ex: DomainException): ResponseEntity<ApiError> {
+        val status = when (ex) {
+            is UnauthorizedException -> HttpStatus.UNAUTHORIZED
+            is ForbiddenException -> HttpStatus.FORBIDDEN
+            is NotFoundException -> HttpStatus.NOT_FOUND
+            is ConflictException -> HttpStatus.CONFLICT
+            is BadRequestException -> HttpStatus.BAD_REQUEST
+            is RateLimitExceededException -> HttpStatus.TOO_MANY_REQUESTS
+        }
+        return ResponseEntity.status(status).body(
+            ApiError(
+                code = ex.code,
+                message = ex.message,
+                traceId = UUID.randomUUID().toString(),
+            ),
+        )
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleValidation(ex: MethodArgumentNotValidException): ResponseEntity<ApiError> {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(

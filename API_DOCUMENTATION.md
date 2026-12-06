@@ -13,20 +13,23 @@ All endpoints require `Authorization: Bearer <access_jwt>` unless marked `[Publi
 ## 1. System & Health
 - `GET /api/v1/system/health` `[Public]` — Liveness & service status (`200 OK`).
 
-## 2. Authentication & Identity (M1)
-- `POST /api/v1/auth/google` `[Public]` — Exchanges verified Google ID token for `{ accessToken, refreshToken, user }`. Rate-limited.
-- `POST /api/v1/auth/refresh` `[Public]` — Rotates refresh token; revokes family on reuse detection.
-- `POST /api/v1/auth/logout` — Revokes current device refresh token and FCM registration.
-- `DELETE /api/v1/users/me` — Initiates account deletion & cleanup.
+## 2. Authentication & Identity (M1 — Implemented)
+- `POST /api/v1/auth/google` `[Public]` — Exchanges verified Google ID token for `{ accessToken, refreshToken, expiresInSeconds, user }`. Rate-limited.
+- `POST /api/v1/auth/refresh` `[Public]` — Rotates refresh token; revokes token family on reuse detection. Rate-limited.
+- `POST /api/v1/auth/logout` — Revokes current device refresh token.
+- `GET /api/v1/users/me` — Returns current user's profile.
+- `PATCH /api/v1/users/me` — Updates display name.
+- `DELETE /api/v1/users/me` — Unlinks any active couple, revokes all refresh tokens, and scrubs/marks account deleted.
 
-## 3. Couple Space & Invites (M1–M2)
+## 3. Couple Space & Invites (M1 Implemented / M2 Settings Pending)
 - `POST /api/v1/couples` — Creates a new `CoupleSpace` (`CREATOR`). Fails `409` if user already has an active couple.
-- `POST /api/v1/couples/{coupleId}/invites` — Generates single-use random invite code/link (hashed in DB, 24h expiry).
+- `GET /api/v1/couples/current` — Returns the caller's active/pending couple space (`404` if none).
+- `POST /api/v1/couples/{coupleId}/invites` — Generates single-use random `MW-XXXX-XXXX` invite code (SHA-256 hashed in DB, 24h expiry). Rate-limited.
 - `DELETE /api/v1/couples/{coupleId}/invites/{inviteId}` — Revokes an unused invite.
-- `POST /api/v1/couples/join` — Redeems invite code (`PARTNER`), atomically linking the 2nd user.
-- `POST /api/v1/couples/{coupleId}/unlink` — Unlinks couple space with confirmation flag.
+- `POST /api/v1/couples/join` — Redeems invite code (`PARTNER`), atomically linking the 2nd user. Rate-limited.
+- `POST /api/v1/couples/{coupleId}/unlink` — Unlinks couple space with `{"confirm": true}`.
 - `GET /api/v1/couples/{coupleId}` — Returns couple state, partner info, shared nicknames, themes, Love Clock timestamp.
-- `PATCH /api/v1/couples/{coupleId}/settings` — Updates shared themes, Love Clock date/mode, or shared nicknames with `expectedVersion` optimistic concurrency (`409` on stale version).
+- `PATCH /api/v1/couples/{coupleId}/settings` *(M2)* — Updates shared themes, Love Clock date/mode, or shared nicknames with `expectedVersion` optimistic concurrency (`409` on stale version).
 
 ## 4. Messaging & Reconciliation (M3)
 - `POST /api/v1/couples/{coupleId}/messages` — Idempotent send (`clientMessageId` UUID). Persists to PostgreSQL with monotonic `serverSequence`, triggers WS fan-out + FCM wake-up.
