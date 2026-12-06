@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -91,4 +92,11 @@ class CoupleController(
         coupleService.unlinkCouple(principal.userId, coupleId, request.confirm)
         return ResponseEntity.noContent().build()
     }
+
+    @PatchMapping("/{coupleId}/settings")
+    fun updateSettings(
+        @AuthenticationPrincipal principal: AuthenticatedUser,
+        @PathVariable coupleId: UUID,
+        @RequestBody request: UpdateCoupleSettingsRequest,
+    ): CoupleSpaceDto = coupleService.updateSettings(principal.userId, coupleId, request)
 }

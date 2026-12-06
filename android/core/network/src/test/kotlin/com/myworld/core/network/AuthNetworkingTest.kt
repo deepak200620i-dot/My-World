@@ -1,6 +1,10 @@
 package com.myworld.core.network
 
 import com.myworld.core.model.CoupleStatus
+import com.myworld.core.model.LoveClockThemeId
+import com.myworld.core.model.MoodPreset
+import com.myworld.core.model.SharedChatThemeId
+import com.myworld.core.model.UpdateCoupleSettingsInput
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -65,5 +69,31 @@ class AuthNetworkingTest {
         assertEquals(CoupleStatus.ACTIVE, domain.status)
         assertEquals(1, domain.members.size)
         assertEquals("Alice", domain.members.single().displayName)
+    }
+
+    @Test
+    fun `settings input and mood dto map cleanly`() {
+        val req = UpdateCoupleSettingsRequestDto.fromInput(
+            UpdateCoupleSettingsInput(
+                expectedVersion = 2L,
+                loveClockThemeId = LoveClockThemeId.STARLIGHT,
+                sharedThemeId = SharedChatThemeId.SAGE_GARDEN,
+                memberNicknames = mapOf("u-2" to "Honey"),
+            ),
+        )
+        assertEquals(2L, req.expectedVersion)
+        assertEquals("starlight", req.loveClockThemeId)
+        assertEquals("sage_garden", req.sharedThemeId)
+        assertEquals("Honey", req.memberNicknames?.get("u-2"))
+
+        val mood = MoodStatusDto(
+            userId = "u-2",
+            moodCode = "MISSING_YOU",
+            optionalText = "Always",
+            expiresAt = null,
+            updatedAt = "2026-12-06T12:00:00Z",
+        ).toDomain()
+        assertEquals(MoodPreset.MISSING_YOU, mood.mood)
+        assertEquals("Always", mood.optionalText)
     }
 }

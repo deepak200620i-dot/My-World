@@ -36,4 +36,19 @@ class LoveClockCalculatorTest {
         )
         assertEquals(LoveClockElapsed(0, 0, 0, 0, 0), elapsed)
     }
+
+    @Test
+    fun `date-only mode anchors start to midnight in display timezone`() {
+        val start = Instant.parse("2026-06-01T15:30:00Z")
+        val now = Instant.parse("2026-06-02T03:00:00Z")
+        val elapsed = LoveClockCalculator.calculate(
+            startUtc = start,
+            nowUtc = now,
+            displayZone = ZoneId.of("UTC"),
+            mode = LoveClockDateMode.DATE_ONLY,
+        )
+        assertEquals(0, elapsed.years)
+        assertEquals(1, elapsed.days)
+        assertEquals(3L, elapsed.hours)
+    }
 }

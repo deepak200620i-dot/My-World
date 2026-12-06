@@ -1,24 +1,42 @@
 package com.myworld.core.network
 
 import com.myworld.core.common.DispatcherProvider
+import com.myworld.core.database.dao.HomeCacheDao
+import com.myworld.core.database.entity.CachedCoupleEntity
+import com.myworld.core.database.entity.CachedMoodEntity
 import com.myworld.core.model.AppSessionState
 import com.myworld.core.model.CoupleSpace
 import com.myworld.core.model.CoupleStatus
 import com.myworld.core.model.CreatedInvite
+import com.myworld.core.model.MoodExpiryOption
+import com.myworld.core.model.MoodPreset
+import com.myworld.core.model.MoodStatus
+import com.myworld.core.model.UpdateCoupleSettingsInput
 import com.myworld.core.model.UserProfile
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.time.Instant
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
+
+@Serializable
+private data class CachedSessionSnapshotDto(
+    val user: UserProfileDto,
+    val couple: CoupleSpaceDto? = null,
+)
 
 @Singleton
 class MyWorldApiClient @Inject constructor(
@@ -63,6 +81,36 @@ class MyWorldApiClient @Inject constructor(
         postUnit("/api/v1/couples/$coupleId/unlink", UnlinkCoupleRequestDto(confirm = true))
     }
 
+    suspend fun updateCoupleSettings(
+        coupleId: String,
+        input: UpdateCoupleSettingsInput,
+    ): CoupleSpaceDto = patch(
+        "/api/v1/couples/$coupleId/settings",
+        UpdateCoupleSettingsRequestDto.fromInput(input),
+    )
+
+    suspend fun getActiveMoods(coupleId: String): List<MoodStatusDto> =
+        get("/api/v1/couples/$coupleId/mood")
+
+    suspend fun upsertMood(
+        coupleId: String,
+        mood: MoodPreset,
+        optionalText: String?,
+        expiry: MoodExpiryOption,
+        timezoneId: String = ZoneId.systemDefault().id,
+    ): MoodStatusDto = put(
+        "/api/v1/couples/$coupleId/mood",
+        UpdateMoodRequestDto(
+            moodCode = mood.name,
+            optionalText = optionalText,
+            expiryOption = expiry.name,
+            timezone = timezoneId,
+        ),
+    )
+
+    suspend fun clearMood(coupleId: String) =
+        delete("/api/v1/couples/$coupleId/mood")
+
     private suspend inline fun <reified Res> get(path: String): Res = withContext(dispatchers.io) {
         executeJson(Request.Builder().url("$baseUrl$path").get().build())
     }
@@ -102,6 +150,12 @@ class MyWorldApiClient @Inject constructor(
             executeJson(Request.Builder().url("$baseUrl$path").patch(payload).build())
         }
 
+    private suspend inline fun <reified Req, reified Res> put(path: String, body: Req): Res =
+        withContext(dispatchers.io) {
+            val payload = json.encodeToString(body).toRequestBody(jsonMedia)
+            executeJson(Request.Builder().url("$baseUrl$path").put(payload).build())
+        }
+
     private suspend fun delete(path: String): Unit = withContext(dispatchers.io) {
         val request = Request.Builder().url("$baseUrl$path").delete().build()
         client.newCall(request).execute().use { resp ->
@@ -137,6 +191,8 @@ class MyWorldApiClient @Inject constructor(
 class SessionRepository @Inject constructor(
     private val api: MyWorldApiClient,
     private val tokenStore: TokenStore,
+    private val homeCacheDao: HomeCacheDao,
+    private val json: Json,
     authenticator: TokenRefreshAuthenticator,
 ) {
     private val _state = MutableStateFlow<AppSessionState>(AppSessionState.Loading)
@@ -154,16 +210,26 @@ class SessionRepository @Inject constructor(
             _state.value = AppSessionState.SignedOut
             return
         }
+
+        // Render cached session/couple immediately if available so cold-start works offline.
+        val cached = homeCacheDao.getCouple()?.let { entity ->
+            runCatching { json.decodeFromString<CachedSessionSnapshotDto>(entity.payloadJson) }.getOrNull()
+        }
+        if (cached != null) {
+            applyState(cached.user.toDomain(), cached.couple?.toDomain())
+        }
+
         runCatching {
-            val user = api.getMe().toDomain()
-            val couple = api.getCurrentCouple()?.toDomain()
-            applyState(user, couple)
+            val userDto = api.getMe()
+            val coupleDto = api.getCurrentCouple()
+            cacheSnapshot(userDto, coupleDto)
+            applyState(userDto.toDomain(), coupleDto?.toDomain())
         }.onFailure { err ->
             if (err is ApiException && err.httpStatus == 401) {
                 tokenStore.clear()
+                homeCacheDao.clearCouple()
                 _state.value = AppSessionState.SignedOut
-            } else {
-                // Keep tokens on transient network errors; surface signed-out only if unauthenticated.
+            } else if (cached == null) {
                 _state.value = AppSessionState.SignedOut
             }
         }
@@ -179,14 +245,17 @@ class SessionRepository @Inject constructor(
                 deviceId = deviceId,
             ),
         )
-        val couple = api.getCurrentCouple()?.toDomain()
-        applyState(tokens.user.toDomain(), couple)
+        val coupleDto = api.getCurrentCouple()
+        cacheSnapshot(tokens.user, coupleDto)
+        applyState(tokens.user.toDomain(), coupleDto?.toDomain())
     }
 
     suspend fun createCoupleSpace(): CoupleSpace {
-        val created = api.createCoupleSpace().toDomain()
-        val user = currentUserOrFetch()
-        applyState(user, created)
+        val createdDto = api.createCoupleSpace()
+        val userDto = currentUserDtoOrFetch()
+        cacheSnapshot(userDto, createdDto)
+        val created = createdDto.toDomain()
+        applyState(userDto.toDomain(), created)
         return created
     }
 
@@ -202,50 +271,96 @@ class SessionRepository @Inject constructor(
     }
 
     suspend fun joinCouple(inviteCode: String) {
-        val couple = api.joinCouple(inviteCode).toDomain()
-        val user = currentUserOrFetch()
-        applyState(user, couple)
+        val coupleDto = api.joinCouple(inviteCode)
+        val userDto = currentUserDtoOrFetch()
+        cacheSnapshot(userDto, coupleDto)
+        applyState(userDto.toDomain(), coupleDto.toDomain())
     }
 
     suspend fun refreshCoupleState() {
-        val user = currentUserOrFetch()
-        val couple = api.getCurrentCouple()?.toDomain()
-        applyState(user, couple)
+        val userDto = currentUserDtoOrFetch()
+        val coupleDto = api.getCurrentCouple()
+        cacheSnapshot(userDto, coupleDto)
+        applyState(userDto.toDomain(), coupleDto?.toDomain())
+    }
+
+    suspend fun updateCoupleSettings(
+        coupleId: String,
+        input: UpdateCoupleSettingsInput,
+    ): CoupleSpace {
+        return try {
+            val updatedDto = api.updateCoupleSettings(coupleId, input)
+            val userDto = currentUserDtoOrFetch()
+            cacheSnapshot(userDto, updatedDto)
+            val domain = updatedDto.toDomain()
+            applyState(userDto.toDomain(), domain)
+            domain
+        } catch (err: ApiException) {
+            if (err.httpStatus == 409) {
+                runCatching { refreshCoupleState() }
+            }
+            throw err
+        }
     }
 
     suspend fun updateDisplayName(displayName: String): UserProfile {
-        val updated = api.updateDisplayName(displayName).toDomain()
-        val couple = api.getCurrentCouple()?.toDomain()
-        applyState(updated, couple)
+        val updatedDto = api.updateDisplayName(displayName)
+        val coupleDto = api.getCurrentCouple()
+        cacheSnapshot(updatedDto, coupleDto)
+        val updated = updatedDto.toDomain()
+        applyState(updated, coupleDto?.toDomain())
         return updated
     }
 
     suspend fun unlinkCouple(coupleId: String) {
         api.unlinkCouple(coupleId)
-        val user = currentUserOrFetch()
-        _state.value = AppSessionState.NeedsCoupleLinking(user = user, pendingSpace = null)
+        homeCacheDao.clearMoodsForCouple(coupleId)
+        val userDto = currentUserDtoOrFetch()
+        cacheSnapshot(userDto, null)
+        _state.value = AppSessionState.NeedsCoupleLinking(user = userDto.toDomain(), pendingSpace = null)
     }
 
     suspend fun signOut() {
         val refreshToken = tokenStore.read()?.refreshToken
         runCatching { api.logout(refreshToken) }
         tokenStore.clear()
+        homeCacheDao.clearCouple()
         _state.value = AppSessionState.SignedOut
     }
 
     suspend fun deleteAccount() {
         api.deleteAccount()
         tokenStore.clear()
+        homeCacheDao.clearCouple()
         _state.value = AppSessionState.SignedOut
     }
 
-    private suspend fun currentUserOrFetch(): UserProfile {
+    private suspend fun currentUserDtoOrFetch(): UserProfileDto {
         return when (val current = _state.value) {
-            is AppSessionState.NeedsCoupleLinking -> current.user
-            is AppSessionState.Linked -> current.user
-            else -> api.getMe().toDomain()
+            is AppSessionState.NeedsCoupleLinking -> current.user.toDto()
+            is AppSessionState.Linked -> current.user.toDto()
+            else -> api.getMe()
         }
     }
+
+    private suspend fun cacheSnapshot(user: UserProfileDto, couple: CoupleSpaceDto?) {
+        val key = couple?.id ?: "user_${user.id}"
+        homeCacheDao.clearCouple()
+        homeCacheDao.saveCouple(
+            CachedCoupleEntity(
+                coupleId = key,
+                payloadJson = json.encodeToString(CachedSessionSnapshotDto(user = user, couple = couple)),
+                updatedAtEpochMs = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    private fun UserProfile.toDto() = UserProfileDto(
+        id = id,
+        email = email,
+        displayName = displayName,
+        avatarObjectKey = avatarObjectKey,
+    )
 
     private fun applyState(user: UserProfile, couple: CoupleSpace?) {
         _state.value = if (couple != null && couple.status == CoupleStatus.ACTIVE && couple.members.size >= 2) {
@@ -253,5 +368,75 @@ class SessionRepository @Inject constructor(
         } else {
             AppSessionState.NeedsCoupleLinking(user = user, pendingSpace = couple)
         }
+    }
+}
+
+@Singleton
+class MoodRepository @Inject constructor(
+    private val api: MyWorldApiClient,
+    private val homeCacheDao: HomeCacheDao,
+) {
+    fun observeActiveMoods(coupleId: String): Flow<List<MoodStatus>> {
+        return homeCacheDao.observeMoods(coupleId).map { entities ->
+            val now = Instant.now()
+            entities.mapNotNull { entity ->
+                val expires = entity.expiresAtIso?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                if (expires != null && !expires.isAfter(now)) {
+                    null
+                } else {
+                    MoodStatus(
+                        userId = entity.userId,
+                        mood = MoodPreset.fromCode(entity.moodCode),
+                        optionalText = entity.optionalText,
+                        expiresAtIso = entity.expiresAtIso,
+                        updatedAtIso = entity.updatedAtIso,
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun refreshMoods(coupleId: String) {
+        val remote = api.getActiveMoods(coupleId)
+        homeCacheDao.clearMoodsForCouple(coupleId)
+        homeCacheDao.upsertMoods(
+            remote.map { dto ->
+                CachedMoodEntity(
+                    coupleId = coupleId,
+                    userId = dto.userId,
+                    moodCode = dto.moodCode,
+                    optionalText = dto.optionalText,
+                    expiresAtIso = dto.expiresAt,
+                    updatedAtIso = dto.updatedAt,
+                )
+            },
+        )
+    }
+
+    suspend fun setMood(
+        coupleId: String,
+        mood: MoodPreset,
+        optionalText: String?,
+        expiry: MoodExpiryOption,
+    ): MoodStatus {
+        val dto = api.upsertMood(coupleId, mood, optionalText, expiry)
+        homeCacheDao.upsertMoods(
+            listOf(
+                CachedMoodEntity(
+                    coupleId = coupleId,
+                    userId = dto.userId,
+                    moodCode = dto.moodCode,
+                    optionalText = dto.optionalText,
+                    expiresAtIso = dto.expiresAt,
+                    updatedAtIso = dto.updatedAt,
+                ),
+            ),
+        )
+        return dto.toDomain()
+    }
+
+    suspend fun clearMood(coupleId: String, userId: String) {
+        api.clearMood(coupleId)
+        homeCacheDao.deleteMood(coupleId, userId)
     }
 }

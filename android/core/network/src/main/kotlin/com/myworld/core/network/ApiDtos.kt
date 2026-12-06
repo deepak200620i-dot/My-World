@@ -5,7 +5,10 @@ import com.myworld.core.model.CoupleSpace
 import com.myworld.core.model.CoupleStatus
 import com.myworld.core.model.CreatedInvite
 import com.myworld.core.model.LoveClockDateMode
+import com.myworld.core.model.MoodPreset
+import com.myworld.core.model.MoodStatus
 import com.myworld.core.model.PendingInviteSummary
+import com.myworld.core.model.UpdateCoupleSettingsInput
 import com.myworld.core.model.UserProfile
 import kotlinx.serialization.Serializable
 
@@ -147,6 +150,56 @@ data class JoinCoupleRequestDto(
 @Serializable
 data class UnlinkCoupleRequestDto(
     val confirm: Boolean,
+)
+
+@Serializable
+data class UpdateCoupleSettingsRequestDto(
+    val expectedVersion: Long,
+    val relationshipStartAt: String? = null,
+    val clearRelationshipStart: Boolean = false,
+    val relationshipDateMode: String? = null,
+    val relationshipTimezone: String? = null,
+    val loveClockThemeId: String? = null,
+    val sharedThemeId: String? = null,
+    val memberNicknames: Map<String, String?>? = null,
+) {
+    companion object {
+        fun fromInput(input: UpdateCoupleSettingsInput) = UpdateCoupleSettingsRequestDto(
+            expectedVersion = input.expectedVersion,
+            relationshipStartAt = input.relationshipStartAtIso,
+            clearRelationshipStart = input.clearRelationshipStart,
+            relationshipDateMode = input.relationshipDateMode?.name,
+            relationshipTimezone = input.relationshipTimezone,
+            loveClockThemeId = input.loveClockThemeId?.wireId,
+            sharedThemeId = input.sharedThemeId?.wireId,
+            memberNicknames = input.memberNicknames,
+        )
+    }
+}
+
+@Serializable
+data class MoodStatusDto(
+    val userId: String,
+    val moodCode: String,
+    val optionalText: String? = null,
+    val expiresAt: String? = null,
+    val updatedAt: String,
+) {
+    fun toDomain() = MoodStatus(
+        userId = userId,
+        mood = MoodPreset.fromCode(moodCode),
+        optionalText = optionalText,
+        expiresAtIso = expiresAt,
+        updatedAtIso = updatedAt,
+    )
+}
+
+@Serializable
+data class UpdateMoodRequestDto(
+    val moodCode: String,
+    val optionalText: String? = null,
+    val expiryOption: String,
+    val timezone: String,
 )
 
 class ApiException(

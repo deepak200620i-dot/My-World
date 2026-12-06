@@ -29,7 +29,7 @@ All endpoints require `Authorization: Bearer <access_jwt>` unless marked `[Publi
 - `POST /api/v1/couples/join` — Redeems invite code (`PARTNER`), atomically linking the 2nd user. Rate-limited.
 - `POST /api/v1/couples/{coupleId}/unlink` — Unlinks couple space with `{"confirm": true}`.
 - `GET /api/v1/couples/{coupleId}` — Returns couple state, partner info, shared nicknames, themes, Love Clock timestamp.
-- `PATCH /api/v1/couples/{coupleId}/settings` *(M2)* — Updates shared themes, Love Clock date/mode, or shared nicknames with `expectedVersion` optimistic concurrency (`409` on stale version).
+- `PATCH /api/v1/couples/{coupleId}/settings` *(M2 — Implemented)* — Updates shared Love Clock date/mode/timezone/theme, shared chat theme, or shared member nicknames with `expectedVersion` optimistic concurrency (`409 VERSION_CONFLICT` on stale version).
 
 ## 4. Messaging & Reconciliation (M3)
 - `POST /api/v1/couples/{coupleId}/messages` — Idempotent send (`clientMessageId` UUID). Persists to PostgreSQL with monotonic `serverSequence`, triggers WS fan-out + FCM wake-up.
@@ -44,8 +44,10 @@ All endpoints require `Authorization: Bearer <access_jwt>` unless marked `[Publi
 - `POST /api/v1/couples/{coupleId}/media/{mediaId}/complete` — Finalizes multipart upload, checks magic bytes, marks `READY`.
 - `GET /api/v1/couples/{coupleId}/media/{mediaId}/download-url` — Returns short-lived (5–15 min) presigned GET URL.
 
-## 6. Mood, Calendar, Virtual Dates, Calling & Games (M2, M5–M8)
-- `PUT /api/v1/couples/{coupleId}/mood` | `DELETE /api/v1/couples/{coupleId}/mood`
+## 6. Mood Status (M2 — Implemented) & Calendar / Dates / Calling / Games (M5–M8)
+- `GET /api/v1/couples/{coupleId}/mood` — Returns non-expired partner & user mood statuses.
+- `PUT /api/v1/couples/{coupleId}/mood` — Upserts caller's mood (`HAPPY`, `MISSING_YOU`, `TIRED`, `STRESSED`, `EXCITED`, `CALM`, `SAD`, `PLAYFUL`, `BUSY`) with optional text (max 160 chars) and expiry (`HOURS_4`, `HOURS_8`, `END_OF_DAY`, `NEVER`).
+- `DELETE /api/v1/couples/{coupleId}/mood` — Clears caller's active mood.
 - `GET/POST/PATCH/DELETE /api/v1/couples/{coupleId}/calendar/events`
 - `GET/POST/PATCH /api/v1/couples/{coupleId}/virtual-dates`
 - `POST /api/v1/couples/{coupleId}/calls` — Creates call session + ephemeral TURN credentials.

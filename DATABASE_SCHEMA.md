@@ -32,8 +32,9 @@ All migrations are managed via **Flyway** (`backend/src/main/resources/db/migrat
 
 ---
 
-## 2. Android Room Local Schema
+## 2. Android Room Local Schema (v2 — `MIGRATION_1_2`)
 
-- `local_messages`: `client_message_id` (PK), `server_message_id` (indexed nullable), `couple_id`, `sender_id`, `server_sequence` (nullable), `message_type`, `body`, `media_local_uri`, `media_object_id`, `sync_state` (`PENDING`, `SENDING`, `SENT`, `DELIVERED`, `READ`, `FAILED`, `DELETED_FOR_EVERYONE`), `retry_count`, `next_retry_at_epoch_ms`, `created_at_epoch_ms`, `delivered_at_epoch_ms`, `read_at_epoch_ms`.
+- `local_messages`: `client_message_id` (PK), `server_message_id` (indexed nullable), `couple_id`, `sender_id`, `server_sequence` (nullable), `message_type`, `body`, `media_object_id`, `sync_state`, `retry_count`, `next_retry_at_epoch_ms`, `created_at_epoch_ms`, `delivered_at_epoch_ms`, `read_at_epoch_ms`.
 - `sync_cursors`: `(couple_id, stream_name)` PK -> `last_sequence`, `updated_at_epoch_ms`.
-- `cached_couple_profile`, `cached_preferences`, `cached_moods`, `cached_calendar_events`.
+- `cached_couple_state`: `coupleId` PK, `payloadJson`, `updatedAtEpochMs` (offline-first Home & shared settings cache).
+- `cached_moods`: `(coupleId, userId)` PK, `moodCode`, `optionalText`, `expiresAtIso`, `updatedAtIso`.

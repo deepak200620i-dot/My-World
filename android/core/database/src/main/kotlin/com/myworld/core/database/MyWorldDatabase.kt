@@ -2,7 +2,12 @@ package com.myworld.core.database
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.myworld.core.database.dao.HomeCacheDao
 import com.myworld.core.database.dao.MessageDao
+import com.myworld.core.database.entity.CachedCoupleEntity
+import com.myworld.core.database.entity.CachedMoodEntity
 import com.myworld.core.database.entity.LocalMessageEntity
 import com.myworld.core.database.entity.SyncCursorEntity
 
@@ -10,10 +15,43 @@ import com.myworld.core.database.entity.SyncCursorEntity
     entities = [
         LocalMessageEntity::class,
         SyncCursorEntity::class,
+        CachedCoupleEntity::class,
+        CachedMoodEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class MyWorldDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
+    abstract fun homeCacheDao(): HomeCacheDao
+
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_couple_state` (
+                        `coupleId` TEXT NOT NULL,
+                        `payloadJson` TEXT NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`coupleId`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_moods` (
+                        `coupleId` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `moodCode` TEXT NOT NULL,
+                        `optionalText` TEXT,
+                        `expiresAtIso` TEXT,
+                        `updatedAtIso` TEXT NOT NULL,
+                        PRIMARY KEY(`coupleId`, `userId`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+    }
 }

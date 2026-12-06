@@ -1,5 +1,11 @@
 # Changelog — My World
 
+## [0.3.0-m2] - 2026-12-06
+### Added
+- Backend `couple` shared settings synchronization (`PATCH /api/v1/couples/{id}/settings` with `expectedVersion` optimistic concurrency, Flyway `V3`) and `mood` module (`PUT/GET/DELETE /api/v1/couples/{id}/mood` with 9 presets and server-computed expiry).
+- Android Room DB v2 (`MIGRATION_1_2`) with offline-first `CachedCoupleEntity` and `CachedMoodEntity`, `MoodRepository`, and `SessionRepository.updateCoupleSettings`.
+- 6 Love Clock visual themes & 5 Shared Chat themes (`CoupleThemePalettes`), `PartnerAvatar` with initials fallback, visibility-scoped 1s Love Clock ticker, Love Clock & Mood editor dialogs, and synchronized Chat theme & nickname controls.
+
 ## [0.2.0-m1] - 2026-12-06
 ### Added
 - Backend `identity` & `couple` modules: Google ID token verifier, HS256 JWT + rotating refresh tokens with reuse family revocation (`V2` Flyway migration), rate limiting, `/users/me` profile & account deletion, atomic `CoupleSpace` creation, SHA-256 single-use `MW-XXXX-XXXX` invite codes, `CoupleAuthorizationService`, and couple unlinking.

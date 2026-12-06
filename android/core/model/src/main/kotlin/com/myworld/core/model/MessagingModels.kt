@@ -29,13 +29,33 @@ enum class LoveClockDateMode {
     EXACT_INSTANT,
 }
 
-enum class LoveClockThemeId(val displayName: String) {
-    PASTEL_DREAM("Pastel Dream"),
-    MIDNIGHT_VELVET("Midnight Velvet"),
-    MINIMAL_IVORY("Minimal Ivory"),
-    FLORAL_BLOOM("Floral Bloom"),
-    STARLIGHT("Starlight"),
-    PLAYFUL_CORAL("Playful Coral"),
+enum class LoveClockThemeId(val wireId: String, val displayName: String) {
+    PASTEL_DREAM("pastel_dream", "Pastel Dream"),
+    MIDNIGHT_VELVET("midnight_velvet", "Midnight Velvet"),
+    MINIMAL_IVORY("minimal_ivory", "Minimal Ivory"),
+    FLORAL_BLOOM("floral_bloom", "Floral Bloom"),
+    STARLIGHT("starlight", "Starlight"),
+    PLAYFUL_CORAL("playful_coral", "Playful Coral"),
+    ;
+
+    companion object {
+        fun fromWireId(id: String?): LoveClockThemeId =
+            entries.firstOrNull { it.wireId == id } ?: PASTEL_DREAM
+    }
+}
+
+enum class SharedChatThemeId(val wireId: String, val displayName: String) {
+    PASTEL_ROSE("pastel_rose", "Pastel Rose"),
+    MIDNIGHT_INK("midnight_ink", "Midnight Ink"),
+    SAGE_GARDEN("sage_garden", "Sage Garden"),
+    WARM_AMBER("warm_amber", "Warm Amber"),
+    LAVENDER_MIST("lavender_mist", "Lavender Mist"),
+    ;
+
+    companion object {
+        fun fromWireId(id: String?): SharedChatThemeId =
+            entries.firstOrNull { it.wireId == id } ?: PASTEL_ROSE
+    }
 }
 
 data class ChatMessage(

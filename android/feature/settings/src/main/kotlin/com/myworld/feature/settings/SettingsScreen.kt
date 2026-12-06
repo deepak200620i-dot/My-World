@@ -78,15 +78,23 @@ fun SettingsRoute(
 
         if (linked != null) {
             val partner = linked.couple.members.firstOrNull { it.userId != linked.user.id }
+            val partnerLabel = partner?.sharedNickname?.takeIf { it.isNotBlank() }
+                ?: partner?.displayName
+                ?: "Partner"
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text("Couple Space", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "Linked with: ${partner?.displayName ?: "Partner"}",
+                        text = "Linked with: $partnerLabel",
                         style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = "Love Clock theme: ${linked.couple.loveClockThemeId} • Chat theme: ${linked.couple.sharedThemeId}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     OutlinedButton(
                         onClick = { viewModel.setUnlinkDialogVisible(true) },

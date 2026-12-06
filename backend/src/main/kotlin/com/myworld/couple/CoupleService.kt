@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 
 data class CoupleMemberDto(
@@ -233,7 +234,86 @@ class CoupleService(
 
         space.status = "UNLINKED"
         space.unlinkedAt = now
+        space.updatedAt = now
         coupleSpaceRepository.save(space)
+    }
+
+    @Transactional
+    fun updateSettings(
+        userId: UUID,
+        coupleId: UUID,
+        request: UpdateCoupleSettingsRequest,
+    ): CoupleSpaceDto {
+        coupleAuthorizationService.requireActiveMember(userId, coupleId)
+        val space = coupleSpaceRepository.findByIdForUpdate(coupleId)
+            ?: throw NotFoundException("COUPLE_NOT_FOUND", "Couple space not found")
+
+        if (space.status == "UNLINKED") {
+            throw ConflictException("COUPLE_UNLINKED", "Cannot update settings for an unlinked space")
+        }
+        if (space.version != request.expectedVersion) {
+            throw ConflictException(
+                code = "VERSION_CONFLICT",
+                message = "Shared settings were updated by your partner. Please refresh and try again.",
+            )
+        }
+
+        request.loveClockThemeId?.let { themeId ->
+            if (themeId !in CoupleThemes.LOVE_CLOCK_THEMES) {
+                throw BadRequestException("INVALID_LOVE_CLOCK_THEME", "Unsupported Love Clock theme")
+            }
+            space.loveClockThemeId = themeId
+        }
+
+        request.sharedThemeId?.let { themeId ->
+            if (themeId !in CoupleThemes.CHAT_THEMES) {
+                throw BadRequestException("INVALID_CHAT_THEME", "Unsupported chat theme")
+            }
+            space.sharedThemeId = themeId
+        }
+
+        request.relationshipDateMode?.let { mode ->
+            if (mode !in CoupleThemes.DATE_MODES) {
+                throw BadRequestException("INVALID_DATE_MODE", "Unsupported relationship date mode")
+            }
+            space.relationshipDateMode = mode
+        }
+
+        request.relationshipTimezone?.let { tz ->
+            try {
+                ZoneId.of(tz)
+            } catch (_: Exception) {
+                throw BadRequestException("INVALID_TIMEZONE", "Invalid timezone ID")
+            }
+            space.relationshipTimezone = tz
+        }
+
+        if (request.clearRelationshipStart) {
+            space.relationshipStartAt = null
+        } else if (request.relationshipStartAt != null) {
+            space.relationshipStartAt = request.relationshipStartAt
+        }
+
+        request.memberNicknames?.let { updates ->
+            val activeMembers = coupleMemberRepository
+                .findAllByIdCoupleIdAndMembershipStatus(coupleId, "ACTIVE")
+                .associateBy { it.id.userId }
+            val modified = mutableListOf<CoupleMemberEntity>()
+            for ((memberId, rawNick) in updates) {
+                val member = activeMembers[memberId]
+                    ?: throw BadRequestException("INVALID_MEMBER", "Target user is not an active member of this couple")
+                val cleaned = rawNick?.trim()?.takeIf { it.isNotEmpty() }?.take(60)
+                member.sharedNickname = cleaned
+                modified.add(member)
+            }
+            if (modified.isNotEmpty()) {
+                coupleMemberRepository.saveAll(modified)
+            }
+        }
+
+        space.updatedAt = clock.instant()
+        val saved = coupleSpaceRepository.save(space)
+        return buildCoupleDto(saved)
     }
 
     private fun buildCoupleDto(space: CoupleSpaceEntity): CoupleSpaceDto {

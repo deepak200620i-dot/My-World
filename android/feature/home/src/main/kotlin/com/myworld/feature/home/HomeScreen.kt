@@ -1,22 +1,31 @@
 package com.myworld.feature.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,21 +36,61 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.myworld.core.designsystem.components.PartnerAvatar
+import com.myworld.core.designsystem.components.StatePlaceholder
+import com.myworld.core.designsystem.theme.CoupleThemePalettes
+import com.myworld.core.model.AppSessionState
+import com.myworld.core.model.LoveClockDateMode
+import com.myworld.core.model.LoveClockThemeId
+import com.myworld.core.model.MoodExpiryOption
+import com.myworld.core.model.MoodPreset
+import com.myworld.core.model.MoodStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.time.Instant
 import java.time.ZoneId
 
 @Composable
-fun HomeRoute(modifier: Modifier = Modifier) {
+fun HomeRoute(
+    modifier: Modifier = Modifier,
+    viewModel: HomeViewModel = hiltViewModel(),
+) {
+    val session by viewModel.sessionState.collectAsStateWithLifecycle()
+    val moods by viewModel.moodsState.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    val linked = session as? AppSessionState.Linked
+    if (linked == null) {
+        StatePlaceholder(
+            title = "Home Unavailable",
+            description = "Link with your partner to unlock your shared Love Clock and Mood Status.",
+            modifier = modifier.fillMaxSize(),
+        )
+        return
+    }
+
+    val couple = linked.couple
+    val meMember = couple.members.firstOrNull { it.userId == linked.user.id }
+    val partnerMember = couple.members.firstOrNull { it.userId != linked.user.id }
+    val myName = meMember?.sharedNickname?.takeIf { it.isNotBlank() } ?: linked.user.displayName
+    val partnerName = partnerMember?.sharedNickname?.takeIf { it.isNotBlank() }
+        ?: partnerMember?.displayName
+        ?: "Partner"
+
+    val clockThemeId = LoveClockThemeId.fromWireId(couple.loveClockThemeId)
+    val clockPalette = CoupleThemePalettes.loveClockPalette(clockThemeId, isSystemInDarkTheme())
+
     val lifecycleOwner = LocalLifecycleOwner.current
     var nowEpochMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    // Pause 1-second Love Clock updates automatically when Home is not visible.
+    // Visibility-scoped 1-second timer; pauses automatically when Home leaves foreground.
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
@@ -51,88 +100,425 @@ fun HomeRoute(modifier: Modifier = Modifier) {
         }
     }
 
-    val previewStart = remember { Instant.parse("2025-02-14T00:00:00Z") }
-    val elapsed = remember(nowEpochMs) {
-        LoveClockCalculator.calculate(
-            startUtc = previewStart,
-            nowUtc = Instant.ofEpochMilli(nowEpochMs),
-            displayZone = ZoneId.systemDefault(),
-        )
+    val startInstant = remember(couple.relationshipStartAtIso) {
+        couple.relationshipStartAtIso?.let { runCatching { Instant.parse(it) }.getOrNull() }
     }
+    val displayZone = remember(couple.relationshipTimezone) {
+        runCatching { ZoneId.of(couple.relationshipTimezone) }.getOrDefault(ZoneId.systemDefault())
+    }
+    val elapsed = remember(startInstant, nowEpochMs, displayZone, couple.relationshipDateMode) {
+        startInstant?.let {
+            LoveClockCalculator.calculate(
+                startUtc = it,
+                nowUtc = Instant.ofEpochMilli(nowEpochMs),
+                displayZone = displayZone,
+                mode = couple.relationshipDateMode,
+            )
+        }
+    }
+
+    val myMood = moods.firstOrNull { it.userId == linked.user.id }
+    val partnerMood = moods.firstOrNull { it.userId != linked.user.id }
 
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            text = "My World",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "My World",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            TextButton(onClick = viewModel::refreshAll, enabled = !uiState.isSyncing) {
+                Text("Sync")
+            }
+        }
+
+        if (uiState.isSyncing) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+
+        uiState.bannerMessage?.let { banner ->
+            Text(
+                text = banner,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        // Signature Love Clock Card
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-            ),
+            colors = CardDefaults.cardColors(containerColor = clockPalette.container),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AvatarInitial("A")
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        PartnerAvatar(
+                            displayName = myName,
+                            imageUrl = null,
+                            backgroundColor = clockPalette.accent,
+                            contentColor = clockPalette.onAccent,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = myName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = clockPalette.onContainer,
+                        )
+                    }
                     Text(
-                        text = "Together",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        text = "♥",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = clockPalette.accent,
                     )
-                    AvatarInitial("B")
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        PartnerAvatar(
+                            displayName = partnerName,
+                            imageUrl = null,
+                            backgroundColor = clockPalette.accent,
+                            contentColor = clockPalette.onAccent,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = partnerName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = clockPalette.onContainer,
+                        )
+                    }
                 }
-                Text(
-                    text = "${elapsed.years}y  ${elapsed.days}d  ${elapsed.hours}h  ${elapsed.minutes}m  ${elapsed.seconds}s",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Text(
-                    text = "Love Clock • Pastel Dream (M0 Shell)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+
+                if (elapsed != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ClockUnitChip(elapsed.years.toString(), "Years", clockPalette.chipBackground, clockPalette.onContainer, Modifier.weight(1f))
+                        ClockUnitChip(elapsed.days.toString(), "Days", clockPalette.chipBackground, clockPalette.onContainer, Modifier.weight(1f))
+                        ClockUnitChip(elapsed.hours.toString().padStart(2, '0'), "Hrs", clockPalette.chipBackground, clockPalette.onContainer, Modifier.weight(1f))
+                        ClockUnitChip(elapsed.minutes.toString().padStart(2, '0'), "Min", clockPalette.chipBackground, clockPalette.onContainer, Modifier.weight(1f))
+                        ClockUnitChip(elapsed.seconds.toString().padStart(2, '0'), "Sec", clockPalette.chipBackground, clockPalette.onContainer, Modifier.weight(1f))
+                    }
+                } else {
+                    Text(
+                        text = "Set your relationship start date to start the Love Clock.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = clockPalette.onContainer,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Theme: ${clockThemeId.displayName}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = clockPalette.onContainer,
+                    )
+                    OutlinedButton(onClick = viewModel::openClockEditor) {
+                        Text(if (elapsed == null) "Set Date" else "Customize")
+                    }
+                }
             }
         }
-        Spacer(modifier = Modifier.height(4.dp))
+
+        // Mood Status Section
         Text(
-            text = "Link your partner in Milestone 1 to synchronize your Love Clock, Mood Status, and Love Calendar.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = "Mood Status",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+
+        MoodCard(
+            ownerLabel = "$partnerName's Mood",
+            moodStatus = partnerMood,
+            emptyHint = "No active mood shared right now.",
+            actionLabel = null,
+            onAction = null,
+        )
+
+        MoodCard(
+            ownerLabel = "Your Mood",
+            moodStatus = myMood,
+            emptyHint = "Share how you feel right now.",
+            actionLabel = if (myMood == null) "Set Mood" else "Update",
+            onAction = { viewModel.openMoodEditor(myMood) },
+        )
+    }
+
+    if (uiState.clockEditorOpen) {
+        LoveClockEditorDialog(
+            uiState = uiState,
+            onDateChange = viewModel::onDateInputChanged,
+            onTimeChange = viewModel::onTimeInputChanged,
+            onModeSelect = viewModel::onDateModeSelected,
+            onThemeSelect = viewModel::onClockThemeSelected,
+            onSave = viewModel::saveClockSettings,
+            onDismiss = viewModel::closeClockEditor,
+        )
+    }
+
+    if (uiState.moodEditorOpen) {
+        MoodEditorDialog(
+            uiState = uiState,
+            hasExistingMood = myMood != null,
+            onMoodSelect = viewModel::onMoodPresetSelected,
+            onNoteChange = viewModel::onMoodNoteChanged,
+            onExpirySelect = viewModel::onMoodExpirySelected,
+            onSave = viewModel::saveMood,
+            onClear = viewModel::clearMyMood,
+            onDismiss = viewModel::closeMoodEditor,
         )
     }
 }
 
 @Composable
-private fun AvatarInitial(initial: String) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary),
-        contentAlignment = Alignment.Center,
+private fun ClockUnitChip(
+    value: String,
+    label: String,
+    backgroundColor: androidx.compose.ui.graphics.Color,
+    textColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(backgroundColor)
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = initial,
+            text = value,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onPrimary,
             fontWeight = FontWeight.Bold,
+            color = textColor,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = textColor,
         )
     }
+}
+
+@Composable
+private fun MoodCard(
+    ownerLabel: String,
+    moodStatus: MoodStatus?,
+    emptyHint: String,
+    actionLabel: String?,
+    onAction: (() -> Unit)?,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = ownerLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (moodStatus != null) {
+                    Text(
+                        text = "${moodStatus.mood.emoji} ${moodStatus.mood.label}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    moodStatus.optionalText?.let { note ->
+                        Text(text = note, style = MaterialTheme.typography.bodyMedium)
+                    }
+                } else {
+                    Text(
+                        text = emptyHint,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (actionLabel != null && onAction != null) {
+                OutlinedButton(onClick = onAction) {
+                    Text(actionLabel)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LoveClockEditorDialog(
+    uiState: HomeUiState,
+    onDateChange: (String) -> Unit,
+    onTimeChange: (String) -> Unit,
+    onModeSelect: (LoveClockDateMode) -> Unit,
+    onThemeSelect: (LoveClockThemeId) -> Unit,
+    onSave: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Love Clock Settings") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = uiState.dateInput,
+                    onValueChange = onDateChange,
+                    label = { Text("Start Date (YYYY-MM-DD)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = uiState.selectedDateMode == LoveClockDateMode.DATE_ONLY,
+                        onClick = { onModeSelect(LoveClockDateMode.DATE_ONLY) },
+                        label = { Text("Date Only") },
+                    )
+                    FilterChip(
+                        selected = uiState.selectedDateMode == LoveClockDateMode.EXACT_INSTANT,
+                        onClick = { onModeSelect(LoveClockDateMode.EXACT_INSTANT) },
+                        label = { Text("Exact Time") },
+                    )
+                }
+                if (uiState.selectedDateMode == LoveClockDateMode.EXACT_INSTANT) {
+                    OutlinedTextField(
+                        value = uiState.timeInput,
+                        onValueChange = onTimeChange,
+                        label = { Text("Time (HH:MM 24h)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Text("Love Clock Theme", style = MaterialTheme.typography.labelLarge)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    LoveClockThemeId.entries.forEach { theme ->
+                        FilterChip(
+                            selected = uiState.selectedClockTheme == theme,
+                            onClick = { onThemeSelect(theme) },
+                            label = { Text(theme.displayName) },
+                        )
+                    }
+                }
+                uiState.errorMessage?.let { err ->
+                    Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onSave, enabled = !uiState.isSyncing) {
+                Text("Save & Sync")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MoodEditorDialog(
+    uiState: HomeUiState,
+    hasExistingMood: Boolean,
+    onMoodSelect: (MoodPreset) -> Unit,
+    onNoteChange: (String) -> Unit,
+    onExpirySelect: (MoodExpiryOption) -> Unit,
+    onSave: () -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Update Your Mood") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    MoodPreset.entries.forEach { preset ->
+                        FilterChip(
+                            selected = uiState.selectedMood == preset,
+                            onClick = { onMoodSelect(preset) },
+                            label = { Text("${preset.emoji} ${preset.label}") },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = uiState.moodNoteInput,
+                    onValueChange = onNoteChange,
+                    label = { Text("Optional note (max 160 chars)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Expires", style = MaterialTheme.typography.labelLarge)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    MoodExpiryOption.entries.forEach { option ->
+                        FilterChip(
+                            selected = uiState.selectedMoodExpiry == option,
+                            onClick = { onExpirySelect(option) },
+                            label = { Text(option.label) },
+                        )
+                    }
+                }
+                uiState.errorMessage?.let { err ->
+                    Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onSave, enabled = !uiState.isSyncing) {
+                Text("Share Mood")
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (hasExistingMood) {
+                    TextButton(onClick = onClear, enabled = !uiState.isSyncing) {
+                        Text("Clear", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
 }

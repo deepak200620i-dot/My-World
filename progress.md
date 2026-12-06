@@ -6,16 +6,16 @@
 
 ---
 
-## Current Milestone: M1 — App Foundation (COMPLETE — Awaiting Owner Sign-Off for M2)
+## Current Milestone: M2 — Home & Shared Settings (COMPLETE — Awaiting Owner Sign-Off for M3)
 
 | Step | Description | Status | Notes |
 | :--- | :--- | :---: | :--- |
-| M1.1 | Verify local Docker status & finalize M1 auth/invite/unlink design | Done | Docker Desktop stopped locally; unit + MockMvc + Testcontainers integration suites created |
-| M1.2 | Implement backend `identity` (Google ID token verification, JWT + rotating refresh tokens, `/users/me`, rate limiting) & Flyway `V2` | Done | `JwtService`, `AuthService`, `UserService`, `RateLimiter`, `V2` migration |
-| M1.3 | Implement backend `couple` (CoupleSpace creation, SHA-256 single-use invites, atomic 2-member join, authorization guard, unlink) | Done | `InviteCodeGenerator`, `CoupleAuthorizationService`, `CoupleService`, `CoupleController` |
-| M1.4 | Run backend unit & WebMvc/service tests | Done | 18/18 tests passing (`CoupleServiceTest` 5, `AuthServiceTest` 3, `JwtServiceTest` 3, `DeleteForEveryonePolicyTest` 5, `SystemHealthControllerTest` 2) |
-| M1.5 | Implement Android `:core:network` auth/Keystore vault, `:feature:auth-linking`, `:feature:settings`, and `:app` session gate | Done | Credential Manager Google Sign-In, AES-256-GCM Keystore `TokenStore`, OkHttp 401 refresh authenticator, linking & settings UI |
-| M1.6 | Build & test Android APK + unit tests, update living docs | Done | `:app:assembleDebug` passed (`63,485,492` bytes); Android unit tests 6/6 passed |
+| M2.1 | Implement backend `couple` shared settings sync (`PATCH /settings` with optimistic `version`, Love Clock date/theme, chat theme, shared nicknames) & `mood` module (`PUT/GET/DELETE /mood` with expiry) | Done | 23/23 backend tests passing (`CoupleSettingsTest` 3, `MoodServiceTest` 2) |
+| M2.2 | Implement Room DB v2 migration (`CachedCoupleEntity`, `CachedMoodEntity`) & `:core:network` M2 endpoints/repositories | Done | Room `MIGRATION_1_2`, offline-first `SessionRepository` snapshot cache, `MoodRepository` |
+| M2.3 | Implement `:core:designsystem` Love Clock + Shared Chat themes & `:feature:home` Love Clock + Mood UI | Done | 6 Love Clock themes, 5 Chat themes, `PartnerAvatar`, visibility-scoped ticker, Mood editor |
+| M2.4 | Implement shared chat theme & nickname controls in `:feature:chat` and `:feature:settings` | Done | `ChatCustomizationViewModel`, live themed chat header/preview, synced nickname editor |
+| M2.5 | Run backend & Android unit tests + `:app:assembleDebug` | Done | Backend 23/23 passed; Android unit tests 8/8 passed; `app-debug.apk` built (`63,813,172` bytes) |
+| M2.6 | Update living documentation (`progress.md`, `PROJECT_STATUS.md`, `API_DOCUMENTATION.md`, `CHANGELOG.md`) | Done | Living docs synchronized with M2 |
 
 ---
 
@@ -23,7 +23,8 @@
 
 - [x] **M0:** Discovery, Living Docs, Repo Scaffold & Validation Spikes
 - [x] **M1:** App Foundation (Google Sign-In, Couple Space, Single-Use Invites, Unlink, Profile)
-- [ ] **M2:** Home & Shared Settings (Love Clock + Themes, Partner Avatars, Mood Status, Shared Chat Theme & Nicknames)
+- [x] **M2:** Home & Shared Settings (Love Clock + Themes, Partner Avatars, Mood Status, Shared Chat Theme & Nicknames)
+- [ ] **M3:** Messaging MVP (Durable Text Chat, Room Outbox, Idempotency, Receipts, Cursor Sync, FCM, Delete-for-Everyone)
 - [ ] **M2:** Home & Shared Settings (Love Clock + Themes, Partner Avatars, Mood Status, Shared Chat Theme & Nicknames)
 - [ ] **M3:** Messaging MVP (Durable Text Chat, Room Outbox, Idempotency, Receipts, Cursor Sync, FCM, Delete-for-Everyone)
 - [ ] **M4:** Media & Expressions (200 MB Multipart Uploads, Voice Notes, Video/Files, Curated Stickers + Licensed GIFs)

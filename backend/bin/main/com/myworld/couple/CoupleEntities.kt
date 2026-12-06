@@ -39,6 +39,8 @@ class CoupleSpaceEntity(
     var version: Long = 0,
     @Column(name = "created_at", nullable = false)
     val createdAt: Instant = Instant.now(),
+    @Column(name = "updated_at", nullable = false)
+    var updatedAt: Instant = Instant.now(),
     @Column(name = "unlinked_at")
     var unlinkedAt: Instant? = null,
 )
