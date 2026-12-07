@@ -17,8 +17,9 @@ All endpoints require `Authorization: Bearer <access_jwt>` unless marked `[Publi
 - `POST /api/v1/auth/google` `[Public]` — Exchanges verified Google ID token for `{ accessToken, refreshToken, expiresInSeconds, user }`. Rate-limited.
 - `POST /api/v1/auth/refresh` `[Public]` — Rotates refresh token; revokes token family on reuse detection. Rate-limited.
 - `POST /api/v1/auth/logout` — Revokes current device refresh token.
-- `GET /api/v1/users/me` — Returns current user's profile.
+- `GET /api/v1/users/me` — Returns current user's profile and privacy settings.
 - `PATCH /api/v1/users/me` — Updates display name.
+- `PATCH /api/v1/users/me/privacy` *(M3 — Implemented)* — Updates `readReceiptsEnabled` and `typingIndicatorsEnabled`.
 - `DELETE /api/v1/users/me` — Unlinks any active couple, revokes all refresh tokens, and scrubs/marks account deleted.
 
 ## 3. Couple Space & Invites (M1 Implemented / M2 Settings Pending)
@@ -31,13 +32,14 @@ All endpoints require `Authorization: Bearer <access_jwt>` unless marked `[Publi
 - `GET /api/v1/couples/{coupleId}` — Returns couple state, partner info, shared nicknames, themes, Love Clock timestamp.
 - `PATCH /api/v1/couples/{coupleId}/settings` *(M2 — Implemented)* — Updates shared Love Clock date/mode/timezone/theme, shared chat theme, or shared member nicknames with `expectedVersion` optimistic concurrency (`409 VERSION_CONFLICT` on stale version).
 
-## 4. Messaging & Reconciliation (M3)
-- `POST /api/v1/couples/{coupleId}/messages` — Idempotent send (`clientMessageId` UUID). Persists to PostgreSQL with monotonic `serverSequence`, triggers WS fan-out + FCM wake-up.
+## 4. Messaging & Reconciliation (M3 — Implemented)
+- `POST /api/v1/couples/{coupleId}/messages` — Idempotent send (`clientMessageId` UUID). Persists to PostgreSQL with monotonic `serverSequence`, triggers STOMP WS fan-out + FCM wake-up. Rate-limited.
 - `GET /api/v1/couples/{coupleId}/messages?afterSeq={seq}&limit={n}` — Forward cursor reconciliation (reconnect/FCM wake).
 - `GET /api/v1/couples/{coupleId}/messages?beforeSeq={seq}&limit={n}` — Reverse history pagination.
 - `POST /api/v1/couples/{coupleId}/messages/ack-delivered` — Batch marks messages delivered (`recipientId != senderId`).
-- `POST /api/v1/couples/{coupleId}/messages/ack-read` — Batch marks messages read (if read receipts enabled).
-- `DELETE /api/v1/couples/{coupleId}/messages/{messageId}?scope=SELF|EVERYONE` — Enforces `<= 10 minutes after seen` rule for `EVERYONE`.
+- `POST /api/v1/couples/{coupleId}/messages/ack-read` — Batch marks messages read (records `deliveredAt` only when `readReceiptsEnabled=false`).
+- `DELETE /api/v1/couples/{coupleId}/messages/{messageId}?scope=SELF|EVERYONE` — Enforces `<= 10 minutes after seen` rule for `EVERYONE` (`deliveredAt + 10m` fallback when read receipts disabled).
+- `PUT/DELETE /api/v1/devices/fcm-token` & `GET/PUT /api/v1/notifications/preferences` — Device FCM registration and category preferences.
 
 ## 5. Media (M4, Max 200 MB, Multipart)
 - `POST /api/v1/couples/{coupleId}/media/upload-intent` — Validates MIME/size (`<= 209,715,200` bytes); returns single presigned PUT (`<= 5 MB`) or S3 multipart part URLs (`> 5 MB`).

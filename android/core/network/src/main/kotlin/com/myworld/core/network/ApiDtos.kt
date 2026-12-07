@@ -7,7 +7,9 @@ import com.myworld.core.model.CreatedInvite
 import com.myworld.core.model.LoveClockDateMode
 import com.myworld.core.model.MoodPreset
 import com.myworld.core.model.MoodStatus
+import com.myworld.core.model.NotificationPreference
 import com.myworld.core.model.PendingInviteSummary
+import com.myworld.core.model.PrivacySettings
 import com.myworld.core.model.UpdateCoupleSettingsInput
 import com.myworld.core.model.UserProfile
 import kotlinx.serialization.Serializable
@@ -50,12 +52,16 @@ data class UserProfileDto(
     val email: String,
     val displayName: String,
     val avatarObjectKey: String? = null,
+    val readReceiptsEnabled: Boolean = true,
+    val typingIndicatorsEnabled: Boolean = true,
 ) {
     fun toDomain() = UserProfile(
         id = id,
         email = email,
         displayName = displayName,
         avatarObjectKey = avatarObjectKey,
+        readReceiptsEnabled = readReceiptsEnabled,
+        typingIndicatorsEnabled = typingIndicatorsEnabled,
     )
 }
 
@@ -201,6 +207,90 @@ data class UpdateMoodRequestDto(
     val expiryOption: String,
     val timezone: String,
 )
+
+@Serializable
+data class SendMessageRequestDto(
+    val clientMessageId: String,
+    val body: String,
+    val replyToMessageId: String? = null,
+)
+
+@Serializable
+data class ChatMessageDto(
+    val id: String,
+    val coupleId: String,
+    val senderId: String,
+    val clientMessageId: String,
+    val serverSequence: Long,
+    val messageType: String,
+    val body: String? = null,
+    val replyToMessageId: String? = null,
+    val mediaObjectId: String? = null,
+    val createdAt: String,
+    val deliveredAt: String? = null,
+    val readAt: String? = null,
+    val deletedForEveryoneAt: String? = null,
+)
+
+@Serializable
+data class MessageSyncPageDto(
+    val messages: List<ChatMessageDto> = emptyList(),
+    val latestCoupleSequence: Long = 0,
+    val hasMore: Boolean = false,
+)
+
+@Serializable
+data class AckMessagesRequestDto(
+    val messageIds: List<String>,
+)
+
+@Serializable
+data class RegisterFcmTokenRequestDto(
+    val fcmToken: String,
+)
+
+@Serializable
+data class NotificationPreferenceDto(
+    val category: String,
+    val enabled: Boolean,
+    val previewMode: String,
+    val quietHoursStart: String? = null,
+    val quietHoursEnd: String? = null,
+) {
+    fun toDomain() = NotificationPreference(
+        category = category,
+        enabled = enabled,
+        previewMode = previewMode,
+        quietHoursStart = quietHoursStart,
+        quietHoursEnd = quietHoursEnd,
+    )
+}
+
+@Serializable
+data class UpdateNotificationPreferenceRequestDto(
+    val category: String,
+    val enabled: Boolean,
+    val previewMode: String = "GENERIC",
+    val quietHoursStart: String? = null,
+    val quietHoursEnd: String? = null,
+)
+
+@Serializable
+data class UpdatePrivacyRequestDto(
+    val readReceiptsEnabled: Boolean? = null,
+    val typingIndicatorsEnabled: Boolean? = null,
+)
+
+@Serializable
+data class PrivacySettingsDto(
+    val readReceiptsEnabled: Boolean,
+    val typingIndicatorsEnabled: Boolean,
+) {
+    fun toDomain() = PrivacySettings(
+        readReceiptsEnabled = readReceiptsEnabled,
+        typingIndicatorsEnabled = typingIndicatorsEnabled,
+    )
+}
 
 class ApiException(
     val httpStatus: Int,

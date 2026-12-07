@@ -1,5 +1,10 @@
 # Changelog — My World
 
+## [0.4.0-m3] - 2026-12-06
+### Added
+- Backend `messaging`, `realtime` (STOMP `/ws` with JWT & couple-topic authorization), `notifications` (FCM token lifecycle, category preferences, quiet hours), privacy toggles (`PATCH /users/me/privacy`), and Flyway `V4`.
+- Android Room v3 (`MIGRATION_2_3`), Paging 3 `ChatRepository` with durable `PENDING` outbox, `MessageOutboxWorker` & `SyncMessagesWorker`, foreground-only `ChatWebSocketClient` with jittered backoff, `MyWorldFirebaseMessagingService`, `NotificationDiagnostics`, full Chat timeline UI, and Settings privacy/notification/diagnostics controls.
+
 ## [0.3.0-m2] - 2026-12-06
 ### Added
 - Backend `couple` shared settings synchronization (`PATCH /api/v1/couples/{id}/settings` with `expectedVersion` optimistic concurrency, Flyway `V3`) and `mood` module (`PUT/GET/DELETE /api/v1/couples/{id}/mood` with 9 presets and server-computed expiry).

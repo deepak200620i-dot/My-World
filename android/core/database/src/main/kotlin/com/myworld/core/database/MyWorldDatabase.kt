@@ -18,7 +18,7 @@ import com.myworld.core.database.entity.SyncCursorEntity
         CachedCoupleEntity::class,
         CachedMoodEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class MyWorldDatabase : RoomDatabase() {
@@ -51,6 +51,15 @@ abstract class MyWorldDatabase : RoomDatabase() {
                     )
                     """.trimIndent(),
                 )
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `local_messages` ADD COLUMN `replyToMessageId` TEXT")
+                db.execSQL("ALTER TABLE `local_messages` ADD COLUMN `replyPreviewBody` TEXT")
+                db.execSQL("ALTER TABLE `local_messages` ADD COLUMN `hiddenLocally` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `local_messages` ADD COLUMN `deletedForEveryoneAtEpochMs` INTEGER")
             }
         }
     }

@@ -31,6 +31,7 @@ dependencies {
 
     api(libs.okhttp)
     api(libs.kotlinx.serialization.json)
+    implementation(libs.paging.runtime)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

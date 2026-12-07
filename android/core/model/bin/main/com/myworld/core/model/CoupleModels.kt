@@ -5,6 +5,8 @@ data class UserProfile(
     val email: String,
     val displayName: String,
     val avatarObjectKey: String? = null,
+    val readReceiptsEnabled: Boolean = true,
+    val typingIndicatorsEnabled: Boolean = true,
 )
 
 enum class CoupleStatus {

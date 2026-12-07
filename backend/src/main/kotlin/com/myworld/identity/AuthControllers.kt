@@ -39,6 +39,11 @@ data class UpdateProfileRequest(
     val displayName: String,
 )
 
+data class UpdatePrivacyRequest(
+    val readReceiptsEnabled: Boolean? = null,
+    val typingIndicatorsEnabled: Boolean? = null,
+)
+
 @RestController
 @RequestMapping("/api/v1/auth")
 class AuthController(
@@ -90,6 +95,16 @@ class UserController(
         @AuthenticationPrincipal principal: AuthenticatedUser,
         @Valid @RequestBody request: UpdateProfileRequest,
     ): UserProfileDto = userService.updateDisplayName(principal.userId, request.displayName)
+
+    @PatchMapping("/me/privacy")
+    fun updatePrivacy(
+        @AuthenticationPrincipal principal: AuthenticatedUser,
+        @RequestBody request: UpdatePrivacyRequest,
+    ): PrivacySettingsDto = userService.updatePrivacy(
+        principal.userId,
+        request.readReceiptsEnabled,
+        request.typingIndicatorsEnabled,
+    )
 
     @DeleteMapping("/me")
     fun deleteAccount(@AuthenticationPrincipal principal: AuthenticatedUser): ResponseEntity<Void> {

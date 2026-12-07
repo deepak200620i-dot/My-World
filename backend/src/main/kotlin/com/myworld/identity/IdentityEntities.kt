@@ -21,6 +21,10 @@ class UserEntity(
     var displayName: String,
     @Column(name = "avatar_object_key", length = 255)
     var avatarObjectKey: String? = null,
+    @Column(name = "read_receipts_enabled", nullable = false)
+    var readReceiptsEnabled: Boolean = true,
+    @Column(name = "typing_indicators_enabled", nullable = false)
+    var typingIndicatorsEnabled: Boolean = true,
     @Column(name = "account_status", nullable = false, length = 24)
     var accountStatus: String = "ACTIVE",
     @Column(name = "created_at", nullable = false)

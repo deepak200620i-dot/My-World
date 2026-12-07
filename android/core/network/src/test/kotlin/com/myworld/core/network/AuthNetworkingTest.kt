@@ -95,5 +95,18 @@ class AuthNetworkingTest {
         ).toDomain()
         assertEquals(MoodPreset.MISSING_YOU, mood.mood)
         assertEquals("Always", mood.optionalText)
+
+        val msgDto = ChatMessageDto(
+            id = "m-1",
+            coupleId = "c-1",
+            senderId = "u-1",
+            clientMessageId = "cm-1",
+            serverSequence = 7L,
+            messageType = "TEXT",
+            body = "Hi",
+            createdAt = "2026-12-06T12:00:00Z",
+        )
+        assertEquals(7L, msgDto.serverSequence)
+        assertEquals("TEXT", msgDto.messageType)
     }
 }

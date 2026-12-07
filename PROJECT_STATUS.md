@@ -1,6 +1,6 @@
 # Project Status — My World
 
-**Current Phase:** Milestone 2 Complete — Ready for Owner Review & Milestone 3 Approval  
+**Current Phase:** Milestone 3 Complete — Ready for Owner Review & Milestone 4 Approval  
 **App Package:** `com.myworld.app`  
 **Owner-Confirmed Scope:** Full Blueprint feature set in v1.0, delivered sequentially through M0 -> M9 vertical slices.
 
@@ -8,12 +8,13 @@
 - Architecture analysis and product requirement baseline from `Couple_Companion_Project_Blueprint.docx`.
 - **Milestone 0 Complete:** Living docs, `infra/docker-compose.yml`, `backend/` & 15-module `android/` skeletons, `V1` Flyway schema, outbox & Love Clock spikes.
 - **Milestone 1 Complete:** Google Sign-In, HS256 JWT + rotating refresh tokens (`V2`), atomic `CoupleSpace` linking, SHA-256 single-use invites, couple ABAC guard, profile edit, unlink, account deletion.
-- **Milestone 2 Complete:**
-  - Backend `couple` shared settings sync (`PATCH /api/v1/couples/{id}/settings` with optimistic `expectedVersion` conflict detection, Love Clock date/mode/timezone/themes, shared chat themes, shared member nicknames, `V3` migration) and `mood` module (`PUT/GET/DELETE /api/v1/couples/{id}/mood` with 9 presets & automatic expiry, `23/23` backend tests passing).
-  - Android Room DB v2 migration (`CachedCoupleEntity`, `CachedMoodEntity`), offline-first `SessionRepository` & `MoodRepository`, 6 Love Clock themes + 5 Shared Chat themes (`CoupleThemePalettes`), `PartnerAvatar` with initials fallback, visibility-scoped 1s Love Clock ticker, Mood editor, and Chat theme/nickname sync controls (`8/8` Android unit tests + `:app:assembleDebug` passing).
+- **Milestone 2 Complete:** Shared couple settings sync (`PATCH /settings` with optimistic `version`, `V3`), Love Clock + 6 themes, Mood Status + expiry, 5 Shared Chat themes, shared nicknames, Room v2 cache.
+- **Milestone 3 Complete:**
+  - Backend `messaging`, `realtime` (STOMP `/ws` + couple-topic `SUBSCRIBE` authorization), `notifications` (FCM token lifecycle, category preferences, quiet hours, `LoggingPushGateway`), privacy toggles (`PATCH /users/me/privacy`), and Flyway `V4` (`28/28` backend tests passing).
+  - Android Room v3 (`MIGRATION_2_3`), Paging 3 `ChatRepository` with offline `PENDING` outbox, `MessageOutboxWorker` & `SyncMessagesWorker` (`HiltWorkerFactory`), foreground-only `ChatWebSocketClient` with jittered backoff, `MyWorldFirebaseMessagingService`, `NotificationDiagnostics`, Paging 3 Chat timeline (status badges, reply, copy, delete for self / 10-min delete for everyone, typing banner), and Settings privacy/notification/diagnostic controls (`9/9` Android unit tests + `:app:assembleDebug` passing).
 
 ## Pending Milestones
-- **M3:** Messaging MVP (Durable Text Chat, Room Outbox, Idempotency, Receipts, Cursor Sync, FCM, Delete-for-Everyone <=10 min after seen).
+- **M4:** Media & Expressions (200 MB Multipart Uploads, Voice Notes, Video/Files, Curated Stickers + Licensed GIFs).
 - **M2:** Home screen, Love Clock (+ themes), partner avatars, Mood Status, shared chat themes & nicknames.
 - **M3:** Durable text chat, Room outbox, idempotency, receipts, cursor sync, FCM wake-up, delete-for-everyone (<=10 min after seen).
 - **M4:** 200 MB multipart private uploads (photos, videos, voice notes, allowlisted files), curated stickers & licensed GIFs.

@@ -23,7 +23,7 @@ object DatabaseModule {
             MyWorldDatabase::class.java,
             "myworld.db",
         )
-            .addMigrations(MyWorldDatabase.MIGRATION_1_2)
+            .addMigrations(MyWorldDatabase.MIGRATION_1_2, MyWorldDatabase.MIGRATION_2_3)
             .build()
     }
 

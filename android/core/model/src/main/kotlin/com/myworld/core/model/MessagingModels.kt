@@ -66,8 +66,29 @@ data class ChatMessage(
     val serverSequence: Long?,
     val type: MessageType,
     val body: String?,
+    val replyToMessageId: String? = null,
+    val replyPreviewBody: String? = null,
     val syncState: MessageSyncState,
     val createdAtEpochMs: Long,
     val deliveredAtEpochMs: Long? = null,
     val readAtEpochMs: Long? = null,
+    val deletedForEveryoneAtEpochMs: Long? = null,
+)
+
+enum class DeleteMessageScope {
+    SELF,
+    EVERYONE,
+}
+
+data class PrivacySettings(
+    val readReceiptsEnabled: Boolean,
+    val typingIndicatorsEnabled: Boolean,
+)
+
+data class NotificationPreference(
+    val category: String,
+    val enabled: Boolean,
+    val previewMode: String,
+    val quietHoursStart: String? = null,
+    val quietHoursEnd: String? = null,
 )

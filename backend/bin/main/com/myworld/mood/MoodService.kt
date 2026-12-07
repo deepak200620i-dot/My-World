@@ -1,7 +1,9 @@
 package com.myworld.mood
 
 import com.myworld.couple.CoupleAuthorizationService
+import com.myworld.realtime.RealtimeEventPublisher
 import com.myworld.shared.BadRequestException
+import org.springframework.lang.Nullable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -23,6 +25,7 @@ class MoodService(
     private val moodStatusRepository: MoodStatusRepository,
     private val coupleAuthorizationService: CoupleAuthorizationService,
     private val clock: Clock,
+    @Nullable private val realtimeEventPublisher: RealtimeEventPublisher? = null,
 ) {
 
     @Transactional(readOnly = true)
@@ -93,7 +96,9 @@ class MoodService(
                 updatedAt = now,
             )
         }
-        return moodStatusRepository.save(entity).toDto()
+        val saved = moodStatusRepository.save(entity).toDto()
+        realtimeEventPublisher?.publishToCouple(coupleId, "MOOD_UPDATED", saved)
+        return saved
     }
 
     @Transactional
@@ -102,6 +107,7 @@ class MoodService(
         val existing = moodStatusRepository.findByCoupleIdAndUserId(coupleId, userId)
         if (existing != null) {
             moodStatusRepository.delete(existing)
+            realtimeEventPublisher?.publishToCouple(coupleId, "MOOD_CLEARED", mapOf("userId" to userId))
         }
     }
 

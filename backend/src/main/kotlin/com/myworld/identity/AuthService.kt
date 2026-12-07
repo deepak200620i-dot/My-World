@@ -22,6 +22,13 @@ data class UserProfileDto(
     val email: String,
     val displayName: String,
     val avatarObjectKey: String?,
+    val readReceiptsEnabled: Boolean = true,
+    val typingIndicatorsEnabled: Boolean = true,
+)
+
+data class PrivacySettingsDto(
+    val readReceiptsEnabled: Boolean,
+    val typingIndicatorsEnabled: Boolean,
 )
 
 @Service
@@ -173,6 +180,19 @@ class UserService(
     }
 
     @Transactional
+    fun updatePrivacy(userId: UUID, readReceiptsEnabled: Boolean?, typingIndicatorsEnabled: Boolean?): PrivacySettingsDto {
+        val user = userRepository.findById(userId)
+            .orElseThrow { NotFoundException("USER_NOT_FOUND", "User not found") }
+        readReceiptsEnabled?.let { user.readReceiptsEnabled = it }
+        typingIndicatorsEnabled?.let { user.typingIndicatorsEnabled = it }
+        val saved = userRepository.save(user)
+        return PrivacySettingsDto(
+            readReceiptsEnabled = saved.readReceiptsEnabled,
+            typingIndicatorsEnabled = saved.typingIndicatorsEnabled,
+        )
+    }
+
+    @Transactional
     fun deleteAccount(userId: UUID) {
         val now = clock.instant()
         val user = userRepository.findById(userId)
@@ -212,4 +232,6 @@ fun UserEntity.toDto(): UserProfileDto = UserProfileDto(
     email = email,
     displayName = displayName,
     avatarObjectKey = avatarObjectKey,
+    readReceiptsEnabled = readReceiptsEnabled,
+    typingIndicatorsEnabled = typingIndicatorsEnabled,
 )

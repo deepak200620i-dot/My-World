@@ -3,9 +3,11 @@ package com.myworld.couple
 import com.myworld.config.AppAuthProperties
 import com.myworld.identity.TokenCrypto
 import com.myworld.identity.UserRepository
+import com.myworld.realtime.RealtimeEventPublisher
 import com.myworld.shared.BadRequestException
 import com.myworld.shared.ConflictException
 import com.myworld.shared.NotFoundException
+import org.springframework.lang.Nullable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -57,6 +59,7 @@ class CoupleService(
     private val coupleAuthorizationService: CoupleAuthorizationService,
     private val props: AppAuthProperties,
     private val clock: Clock,
+    @Nullable private val realtimeEventPublisher: RealtimeEventPublisher? = null,
 ) {
 
     @Transactional
@@ -313,7 +316,9 @@ class CoupleService(
 
         space.updatedAt = clock.instant()
         val saved = coupleSpaceRepository.save(space)
-        return buildCoupleDto(saved)
+        val dto = buildCoupleDto(saved)
+        realtimeEventPublisher?.publishToCouple(coupleId, "COUPLE_SETTINGS_UPDATED", dto)
+        return dto
     }
 
     private fun buildCoupleDto(space: CoupleSpaceEntity): CoupleSpaceDto {

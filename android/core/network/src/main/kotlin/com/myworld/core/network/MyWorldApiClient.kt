@@ -8,9 +8,12 @@ import com.myworld.core.model.AppSessionState
 import com.myworld.core.model.CoupleSpace
 import com.myworld.core.model.CoupleStatus
 import com.myworld.core.model.CreatedInvite
+import com.myworld.core.model.DeleteMessageScope
 import com.myworld.core.model.MoodExpiryOption
 import com.myworld.core.model.MoodPreset
 import com.myworld.core.model.MoodStatus
+import com.myworld.core.model.NotificationPreference
+import com.myworld.core.model.PrivacySettings
 import com.myworld.core.model.UpdateCoupleSettingsInput
 import com.myworld.core.model.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -111,6 +114,76 @@ class MyWorldApiClient @Inject constructor(
     suspend fun clearMood(coupleId: String) =
         delete("/api/v1/couples/$coupleId/mood")
 
+    suspend fun sendTextMessage(
+        coupleId: String,
+        clientMessageId: String,
+        body: String,
+        replyToMessageId: String? = null,
+    ): ChatMessageDto = post(
+        "/api/v1/couples/$coupleId/messages",
+        SendMessageRequestDto(
+            clientMessageId = clientMessageId,
+            body = body,
+            replyToMessageId = replyToMessageId,
+        ),
+    )
+
+    suspend fun syncMessagesAfter(
+        coupleId: String,
+        afterSeq: Long,
+        limit: Int = 50,
+    ): MessageSyncPageDto = get("/api/v1/couples/$coupleId/messages?afterSeq=$afterSeq&limit=$limit")
+
+    suspend fun historyMessagesBefore(
+        coupleId: String,
+        beforeSeq: Long? = null,
+        limit: Int = 30,
+    ): MessageSyncPageDto {
+        val query = if (beforeSeq != null) "beforeSeq=$beforeSeq&limit=$limit" else "limit=$limit"
+        return get("/api/v1/couples/$coupleId/messages?$query")
+    }
+
+    suspend fun ackDelivered(coupleId: String, messageIds: List<String>) {
+        if (messageIds.isEmpty()) return
+        postUnit("/api/v1/couples/$coupleId/messages/ack-delivered", AckMessagesRequestDto(messageIds))
+    }
+
+    suspend fun ackRead(coupleId: String, messageIds: List<String>) {
+        if (messageIds.isEmpty()) return
+        postUnit("/api/v1/couples/$coupleId/messages/ack-read", AckMessagesRequestDto(messageIds))
+    }
+
+    suspend fun deleteMessage(coupleId: String, serverMessageId: String, scope: DeleteMessageScope) {
+        delete("/api/v1/couples/$coupleId/messages/$serverMessageId?scope=${scope.name}")
+    }
+
+    suspend fun updatePrivacy(
+        readReceiptsEnabled: Boolean?,
+        typingIndicatorsEnabled: Boolean?,
+    ): PrivacySettingsDto = patch(
+        "/api/v1/users/me/privacy",
+        UpdatePrivacyRequestDto(readReceiptsEnabled, typingIndicatorsEnabled),
+    )
+
+    suspend fun registerFcmToken(fcmToken: String) {
+        putUnit("/api/v1/devices/fcm-token", RegisterFcmTokenRequestDto(fcmToken))
+    }
+
+    suspend fun getNotificationPreferences(): List<NotificationPreferenceDto> =
+        get("/api/v1/notifications/preferences")
+
+    suspend fun updateNotificationPreference(pref: NotificationPreference): NotificationPreferenceDto =
+        put(
+            "/api/v1/notifications/preferences",
+            UpdateNotificationPreferenceRequestDto(
+                category = pref.category,
+                enabled = pref.enabled,
+                previewMode = pref.previewMode,
+                quietHoursStart = pref.quietHoursStart,
+                quietHoursEnd = pref.quietHoursEnd,
+            ),
+        )
+
     private suspend inline fun <reified Res> get(path: String): Res = withContext(dispatchers.io) {
         executeJson(Request.Builder().url("$baseUrl$path").get().build())
     }
@@ -154,6 +227,15 @@ class MyWorldApiClient @Inject constructor(
         withContext(dispatchers.io) {
             val payload = json.encodeToString(body).toRequestBody(jsonMedia)
             executeJson(Request.Builder().url("$baseUrl$path").put(payload).build())
+        }
+
+    private suspend inline fun <reified Req> putUnit(path: String, body: Req): Unit =
+        withContext(dispatchers.io) {
+            val payload = json.encodeToString(body).toRequestBody(jsonMedia)
+            val request = Request.Builder().url("$baseUrl$path").put(payload).build()
+            client.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) throw toApiException(resp.code, resp.body?.string().orEmpty())
+            }
         }
 
     private suspend fun delete(path: String): Unit = withContext(dispatchers.io) {
@@ -310,6 +392,24 @@ class SessionRepository @Inject constructor(
         val updated = updatedDto.toDomain()
         applyState(updated, coupleDto?.toDomain())
         return updated
+    }
+
+    suspend fun updatePrivacySettings(
+        readReceiptsEnabled: Boolean? = null,
+        typingIndicatorsEnabled: Boolean? = null,
+    ): PrivacySettings {
+        val res = api.updatePrivacy(readReceiptsEnabled, typingIndicatorsEnabled).toDomain()
+        val currentUser = currentUserDtoOrFetch().copy(
+            readReceiptsEnabled = res.readReceiptsEnabled,
+            typingIndicatorsEnabled = res.typingIndicatorsEnabled,
+        )
+        val currentCouple = (_state.value as? AppSessionState.Linked)?.couple
+        if (currentCouple != null) {
+            refreshCoupleState()
+        } else {
+            applyState(currentUser.toDomain(), null)
+        }
+        return res
     }
 
     suspend fun unlinkCouple(coupleId: String) {

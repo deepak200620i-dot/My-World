@@ -1,7 +1,10 @@
 package com.myworld.feature.settings
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,16 +17,22 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.myworld.core.model.AppSessionState
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun SettingsRoute(
@@ -32,7 +41,9 @@ fun SettingsRoute(
 ) {
     val session by viewModel.sessionState.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val lastSyncMs by viewModel.lastSyncEpochMs.collectAsStateWithLifecycle()
     val linked = session as? AppSessionState.Linked
+    val context = LocalContext.current
 
     Column(
         modifier = modifier
@@ -101,6 +112,91 @@ fun SettingsRoute(
                         enabled = !uiState.isBusy,
                     ) {
                         Text("Unlink Couple Space")
+                    }
+                }
+            }
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Privacy Controls", style = MaterialTheme.typography.titleMedium)
+                    ToggleRow(
+                        title = "Read Receipts",
+                        subtitle = "Show when you have seen messages",
+                        checked = linked.user.readReceiptsEnabled,
+                        onCheckedChange = viewModel::toggleReadReceipts,
+                    )
+                    ToggleRow(
+                        title = "Typing Indicators",
+                        subtitle = "Show when you are typing in chat",
+                        checked = linked.user.typingIndicatorsEnabled,
+                        onCheckedChange = viewModel::toggleTypingIndicators,
+                    )
+                }
+            }
+        }
+
+        if (uiState.notificationPrefs.isNotEmpty()) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Notification Categories", style = MaterialTheme.typography.titleMedium)
+                    uiState.notificationPrefs.forEach { pref ->
+                        ToggleRow(
+                            title = pref.category.lowercase().replaceFirstChar { it.uppercase() },
+                            subtitle = "Preview: ${pref.previewMode.lowercase()}",
+                            checked = pref.enabled,
+                            onCheckedChange = { enabled -> viewModel.toggleMessageNotifications(pref, enabled) },
+                        )
+                    }
+                }
+            }
+        }
+
+        uiState.diagnostics?.let { diag ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text("Sync & Notification Diagnostics", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Notifications enabled: ${if (diag.notificationsEnabled && diag.postPermissionGranted) "Yes" else "Blocked"}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = "Messages channel active: ${if (diag.messagesChannelEnabled) "Yes" else "Disabled"}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = "Battery unrestricted: ${if (diag.batteryOptimizationIgnored) "Yes" else "System managed (Doze may delay push)"}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    val lastSyncText = lastSyncMs?.let { ms ->
+                        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+                            .withZone(ZoneId.systemDefault())
+                            .format(Instant.ofEpochMilli(ms))
+                    } ?: "Not synced yet"
+                    Text(
+                        text = "Last message sync: $lastSyncText",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            }
+                            context.startActivity(intent)
+                        }) {
+                            Text("Notification Settings")
+                        }
+                        TextButton(onClick = viewModel::refreshDiagnosticsAndPreferences) {
+                            Text("Refresh")
+                        }
                     }
                 }
             }
@@ -176,5 +272,25 @@ fun SettingsRoute(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

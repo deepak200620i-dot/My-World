@@ -21,12 +21,16 @@ data class LocalMessageEntity(
     val messageType: String,
     val body: String?,
     val mediaObjectId: String?,
+    val replyToMessageId: String? = null,
+    val replyPreviewBody: String? = null,
+    val hiddenLocally: Boolean = false,
     val syncState: String,
     val retryCount: Int,
     val nextRetryAtEpochMs: Long,
     val createdAtEpochMs: Long,
     val deliveredAtEpochMs: Long?,
     val readAtEpochMs: Long?,
+    val deletedForEveryoneAtEpochMs: Long? = null,
 )
 
 @Entity(

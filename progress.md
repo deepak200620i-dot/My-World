@@ -6,16 +6,16 @@
 
 ---
 
-## Current Milestone: M2 — Home & Shared Settings (COMPLETE — Awaiting Owner Sign-Off for M3)
+## Current Milestone: M3 — Messaging MVP (COMPLETE — Awaiting Owner Sign-Off for M4)
 
 | Step | Description | Status | Notes |
 | :--- | :--- | :---: | :--- |
-| M2.1 | Implement backend `couple` shared settings sync (`PATCH /settings` with optimistic `version`, Love Clock date/theme, chat theme, shared nicknames) & `mood` module (`PUT/GET/DELETE /mood` with expiry) | Done | 23/23 backend tests passing (`CoupleSettingsTest` 3, `MoodServiceTest` 2) |
-| M2.2 | Implement Room DB v2 migration (`CachedCoupleEntity`, `CachedMoodEntity`) & `:core:network` M2 endpoints/repositories | Done | Room `MIGRATION_1_2`, offline-first `SessionRepository` snapshot cache, `MoodRepository` |
-| M2.3 | Implement `:core:designsystem` Love Clock + Shared Chat themes & `:feature:home` Love Clock + Mood UI | Done | 6 Love Clock themes, 5 Chat themes, `PartnerAvatar`, visibility-scoped ticker, Mood editor |
-| M2.4 | Implement shared chat theme & nickname controls in `:feature:chat` and `:feature:settings` | Done | `ChatCustomizationViewModel`, live themed chat header/preview, synced nickname editor |
-| M2.5 | Run backend & Android unit tests + `:app:assembleDebug` | Done | Backend 23/23 passed; Android unit tests 8/8 passed; `app-debug.apk` built (`63,813,172` bytes) |
-| M2.6 | Update living documentation (`progress.md`, `PROJECT_STATUS.md`, `API_DOCUMENTATION.md`, `CHANGELOG.md`) | Done | Living docs synchronized with M2 |
+| M3.1 | Design M3 durable inbox, monotonic sequence, receipts, STOMP WS, FCM wake-up, and 10-min delete policy | Done | |
+| M3.2 | Implement backend Flyway `V4`, `messaging`, `realtime` (STOMP + couple topic auth), `notifications` (FCM + prefs), and privacy toggles | Done | `MessageService`, `MessageController`, `WebSocketConfig`, `NotificationService`, `V4` migration |
+| M3.3 | Write & run backend M3 unit and WebMvc tests | Done | 28/28 backend tests passing (`MessageServiceTest` 3, `NotificationServiceTest` 1, `StompAuthChannelInterceptorTest` 1) |
+| M3.4 | Implement Android Room v3 (`MIGRATION_2_3`), `ChatRepository`, `MessageOutboxWorker`, and STOMP `ChatWebSocketClient` | Done | Room v3 migration, Paging 3 `MessageDao`, `ChatWebSocketClient`, `ChatRepository` |
+| M3.5 | Implement `:core:notifications` (`FirebaseMessagingService`, `SyncMessagesWorker`, diagnostics), `:feature:chat` Paging 3 timeline, and `:feature:settings` privacy/notifications | Done | Paging 3 timeline, receipts, reply/copy/delete, FCM wake-up + diagnostics |
+| M3.6 | Build Android debug APK, run all unit tests, and update living docs | Done | `:app:assembleDebug` passed (`65,444,754` bytes); Android unit tests 9/9 passed |
 
 ---
 
@@ -24,7 +24,8 @@
 - [x] **M0:** Discovery, Living Docs, Repo Scaffold & Validation Spikes
 - [x] **M1:** App Foundation (Google Sign-In, Couple Space, Single-Use Invites, Unlink, Profile)
 - [x] **M2:** Home & Shared Settings (Love Clock + Themes, Partner Avatars, Mood Status, Shared Chat Theme & Nicknames)
-- [ ] **M3:** Messaging MVP (Durable Text Chat, Room Outbox, Idempotency, Receipts, Cursor Sync, FCM, Delete-for-Everyone)
+- [x] **M3:** Messaging MVP (Durable Text Chat, Room Outbox, Idempotency, Receipts, Cursor Sync, FCM, Delete-for-Everyone)
+- [ ] **M4:** Media & Expressions (200 MB Multipart Uploads, Voice Notes, Video/Files, Curated Stickers + Licensed GIFs)
 - [ ] **M2:** Home & Shared Settings (Love Clock + Themes, Partner Avatars, Mood Status, Shared Chat Theme & Nicknames)
 - [ ] **M3:** Messaging MVP (Durable Text Chat, Room Outbox, Idempotency, Receipts, Cursor Sync, FCM, Delete-for-Everyone)
 - [ ] **M4:** Media & Expressions (200 MB Multipart Uploads, Voice Notes, Video/Files, Curated Stickers + Licensed GIFs)
