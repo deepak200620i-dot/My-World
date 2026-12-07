@@ -1,6 +1,6 @@
 # Project Status — My World
 
-**Current Phase:** Milestone 3 Complete — Ready for Owner Review & Milestone 4 Approval  
+**Current Phase:** Milestone 4 Complete — Ready for Owner Review & Milestone 5 Approval  
 **App Package:** `com.myworld.app`  
 **Owner-Confirmed Scope:** Full Blueprint feature set in v1.0, delivered sequentially through M0 -> M9 vertical slices.
 
@@ -9,12 +9,13 @@
 - **Milestone 0 Complete:** Living docs, `infra/docker-compose.yml`, `backend/` & 15-module `android/` skeletons, `V1` Flyway schema, outbox & Love Clock spikes.
 - **Milestone 1 Complete:** Google Sign-In, HS256 JWT + rotating refresh tokens (`V2`), atomic `CoupleSpace` linking, SHA-256 single-use invites, couple ABAC guard, profile edit, unlink, account deletion.
 - **Milestone 2 Complete:** Shared couple settings sync (`PATCH /settings` with optimistic `version`, `V3`), Love Clock + 6 themes, Mood Status + expiry, 5 Shared Chat themes, shared nicknames, Room v2 cache.
-- **Milestone 3 Complete:**
-  - Backend `messaging`, `realtime` (STOMP `/ws` + couple-topic `SUBSCRIBE` authorization), `notifications` (FCM token lifecycle, category preferences, quiet hours, `LoggingPushGateway`), privacy toggles (`PATCH /users/me/privacy`), and Flyway `V4` (`28/28` backend tests passing).
-  - Android Room v3 (`MIGRATION_2_3`), Paging 3 `ChatRepository` with offline `PENDING` outbox, `MessageOutboxWorker` & `SyncMessagesWorker` (`HiltWorkerFactory`), foreground-only `ChatWebSocketClient` with jittered backoff, `MyWorldFirebaseMessagingService`, `NotificationDiagnostics`, Paging 3 Chat timeline (status badges, reply, copy, delete for self / 10-min delete for everyone, typing banner), and Settings privacy/notification/diagnostic controls (`9/9` Android unit tests + `:app:assembleDebug` passing).
+- **Milestone 3 Complete:** Durable text chat (`V4`, Room v3 outbox, idempotent sequence, receipts, cursor sync, foreground STOMP WS, FCM wake-up, 10-min delete-for-everyone, privacy toggles, diagnostics).
+- **Milestone 4 Complete:**
+  - Backend `media` (S3/MinIO single & 10 MB-chunk multipart presigner up to 200 MB, `MagicByteValidator`, short-lived signed download URLs, automatic S3 deletion on message delete-for-everyone, Flyway `V5`), `expressions` (16-sticker curated pack across 8 categories + favorites + gated GIF catalog), and typed media/sticker support in `MessageService` (`34/34` backend tests passing).
+  - Android Room v4 (`MIGRATION_3_4`), EXIF-stripped `ImageCompressor`, `VoiceNoteRecorder`/`VoiceNotePlayer` (AAC `.m4a`), streaming 8 KB-buffer `StreamingMediaUploader` (0–100% progress, zero 200 MB heap buffering), signed-URL TTL cache, Chat attachment tray, contextual `RECORD_AUDIO` mic bar, inline photo/voice/video/file/sticker bubbles, and searchable Sticker & GIF picker (`9/9` Android unit tests + `:app:assembleDebug` passing).
 
 ## Pending Milestones
-- **M4:** Media & Expressions (200 MB Multipart Uploads, Voice Notes, Video/Files, Curated Stickers + Licensed GIFs).
+- **M5:** Voice & Video Calling (WebRTC, Signaling, TURN, Foreground Service + `CallStyle`, Handover).
 - **M2:** Home screen, Love Clock (+ themes), partner avatars, Mood Status, shared chat themes & nicknames.
 - **M3:** Durable text chat, Room outbox, idempotency, receipts, cursor sync, FCM wake-up, delete-for-everyone (<=10 min after seen).
 - **M4:** 200 MB multipart private uploads (photos, videos, voice notes, allowlisted files), curated stickers & licensed GIFs.

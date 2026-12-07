@@ -3,7 +3,10 @@ package com.myworld.messaging
 import com.myworld.couple.CoupleAuthorizationService
 import com.myworld.couple.CoupleMemberRepository
 import com.myworld.couple.CoupleSpaceRepository
+import com.myworld.expressions.CuratedStickerCatalog
 import com.myworld.identity.UserRepository
+import com.myworld.media.MediaObjectRepository
+import com.myworld.media.MediaService
 import com.myworld.notifications.NotificationService
 import com.myworld.realtime.RealtimeEventPublisher
 import com.myworld.shared.BadRequestException
@@ -11,6 +14,7 @@ import com.myworld.shared.ConflictException
 import com.myworld.shared.ForbiddenException
 import com.myworld.shared.NotFoundException
 import org.springframework.data.domain.PageRequest
+import org.springframework.lang.Nullable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -32,6 +36,11 @@ data class ChatMessageDto(
     val body: String?,
     val replyToMessageId: UUID?,
     val mediaObjectId: UUID?,
+    val mimeType: String? = null,
+    val fileName: String? = null,
+    val sizeBytes: Long? = null,
+    val durationMs: Long? = null,
+    val stickerId: String? = null,
     val createdAt: Instant,
     val deliveredAt: Instant?,
     val readAt: Instant?,
@@ -70,6 +79,8 @@ class MessageService(
     private val realtimeEventPublisher: RealtimeEventPublisher,
     private val notificationService: NotificationService,
     private val clock: Clock,
+    @Nullable private val mediaObjectRepository: MediaObjectRepository? = null,
+    @Nullable private val mediaService: MediaService? = null,
 ) {
 
     @Transactional
@@ -79,12 +90,41 @@ class MessageService(
         clientMessageId: UUID,
         rawBody: String,
         replyToMessageId: UUID?,
+    ): ChatMessageDto = sendMessage(
+        userId = userId,
+        coupleId = coupleId,
+        clientMessageId = clientMessageId,
+        messageTypeRaw = "TEXT",
+        rawBody = rawBody,
+        replyToMessageId = replyToMessageId,
+        mediaObjectId = null,
+        stickerId = null,
+    )
+
+    @Transactional
+    fun sendMessage(
+        userId: UUID,
+        coupleId: UUID,
+        clientMessageId: UUID,
+        messageTypeRaw: String,
+        rawBody: String?,
+        replyToMessageId: UUID?,
+        mediaObjectId: UUID?,
+        stickerId: String?,
     ): ChatMessageDto {
         coupleAuthorizationService.requireActiveMember(userId, coupleId)
 
-        val body = rawBody.trim()
-        if (body.isEmpty() || body.length > 4000) {
+        val type = messageTypeRaw.uppercase().trim()
+        if (type !in setOf("TEXT", "IMAGE", "VIDEO", "VOICE", "FILE", "STICKER", "GIF")) {
+            throw BadRequestException("INVALID_MESSAGE_TYPE", "Unsupported message type: $type")
+        }
+
+        val cleanedBody = rawBody?.trim()?.takeIf { it.isNotEmpty() }
+        if (type == "TEXT" && (cleanedBody == null || cleanedBody.length > 4000)) {
             throw BadRequestException("INVALID_MESSAGE_BODY", "Message text must be between 1 and 4000 characters")
+        }
+        if (cleanedBody != null && cleanedBody.length > 4000) {
+            throw BadRequestException("INVALID_MESSAGE_BODY", "Caption/text cannot exceed 4000 characters")
         }
 
         val space = coupleSpaceRepository.findByIdForUpdate(coupleId)
@@ -101,7 +141,28 @@ class MessageService(
         )
         if (existing != null) {
             val receipt = receiptRepository.findFirstByIdMessageId(existing.id)
-            return existing.toDto(receipt)
+            return existing.toDto(receipt, mediaObjectRepository?.findById(existing.mediaObjectId ?: UUID(0, 0))?.orElse(null))
+        }
+
+        val mediaEntity = if (type in setOf("IMAGE", "VIDEO", "VOICE", "FILE")) {
+            val targetMediaId = mediaObjectId
+                ?: throw BadRequestException("MEDIA_REQUIRED", "mediaObjectId is required for $type messages")
+            val media = mediaObjectRepository?.findById(targetMediaId)?.orElse(null)
+                ?: throw NotFoundException("MEDIA_NOT_FOUND", "Media object not found")
+            if (media.coupleId != coupleId || media.ownerId != userId || media.uploadStatus != "READY") {
+                throw ForbiddenException("MEDIA_NOT_READY", "Media object is not ready or does not belong to you")
+            }
+            media
+        } else {
+            null
+        }
+
+        val validatedStickerId = if (type == "STICKER") {
+            val sid = stickerId?.trim() ?: throw BadRequestException("STICKER_REQUIRED", "stickerId is required")
+            CuratedStickerCatalog.findById(sid)?.id
+                ?: throw BadRequestException("UNKNOWN_STICKER", "Unknown sticker asset")
+        } else {
+            null
         }
 
         if (replyToMessageId != null) {
@@ -124,9 +185,11 @@ class MessageService(
                 senderId = userId,
                 clientMessageId = clientMessageId,
                 serverSequence = seq,
-                messageType = "TEXT",
-                body = body,
+                messageType = type,
+                body = cleanedBody,
                 replyToMessageId = replyToMessageId,
+                mediaObjectId = mediaEntity?.id,
+                metadataJson = validatedStickerId,
                 createdAt = now,
             ),
         )
@@ -144,7 +207,7 @@ class MessageService(
             )
         }
 
-        val dto = entity.toDto(receipt)
+        val dto = entity.toDto(receipt, mediaEntity)
         realtimeEventPublisher.publishToCouple(coupleId, "MESSAGE_CREATED", dto)
 
         if (partnerMember != null) {
@@ -349,9 +412,13 @@ class MessageService(
         when (decision) {
             DeleteForEveryonePolicy.Decision.ALLOWED -> {
                 message.body = null
+                message.metadataJson = null
                 message.deletedForEveryoneAt = now
                 message.deletedByUserId = userId
                 messageRepository.save(message)
+                message.mediaObjectId?.let { mediaId ->
+                    mediaService?.deleteMediaForCouple(coupleId, mediaId, now)
+                }
                 realtimeEventPublisher.publishToCouple(
                     coupleId = coupleId,
                     eventType = "MESSAGE_DELETED_FOR_EVERYONE",
@@ -379,10 +446,19 @@ class MessageService(
         if (rows.isEmpty()) return emptyList()
         val receiptsByMsg = receiptRepository.findAllByIdMessageIdIn(rows.map { it.id })
             .associateBy { it.id.messageId }
-        return rows.map { it.toDto(receiptsByMsg[it.id]) }
+        val mediaIds = rows.mapNotNull { it.mediaObjectId }.distinct()
+        val mediaById = if (mediaIds.isNotEmpty() && mediaObjectRepository != null) {
+            mediaObjectRepository.findAllById(mediaIds).associateBy { it.id }
+        } else {
+            emptyMap()
+        }
+        return rows.map { it.toDto(receiptsByMsg[it.id], mediaById[it.mediaObjectId]) }
     }
 
-    private fun ConversationMessageEntity.toDto(receipt: MessageReceiptEntity?): ChatMessageDto =
+    private fun ConversationMessageEntity.toDto(
+        receipt: MessageReceiptEntity?,
+        media: com.myworld.media.MediaObjectEntity? = null,
+    ): ChatMessageDto =
         ChatMessageDto(
             id = id,
             coupleId = coupleId,
@@ -392,7 +468,12 @@ class MessageService(
             messageType = messageType,
             body = if (deletedForEveryoneAt != null) null else body,
             replyToMessageId = replyToMessageId,
-            mediaObjectId = mediaObjectId,
+            mediaObjectId = if (deletedForEveryoneAt != null) null else mediaObjectId,
+            mimeType = if (deletedForEveryoneAt != null) null else media?.mimeType,
+            fileName = if (deletedForEveryoneAt != null) null else media?.fileName,
+            sizeBytes = if (deletedForEveryoneAt != null) null else media?.sizeBytes,
+            durationMs = if (deletedForEveryoneAt != null) null else media?.durationMs,
+            stickerId = if (deletedForEveryoneAt != null) null else metadataJson,
             createdAt = createdAt,
             deliveredAt = receipt?.deliveredAt,
             readAt = receipt?.readAt,

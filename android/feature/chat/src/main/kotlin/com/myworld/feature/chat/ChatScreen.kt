@@ -1,7 +1,15 @@
 package com.myworld.feature.chat
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -14,15 +22,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,15 +47,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import coil.compose.AsyncImage
 import com.myworld.core.designsystem.components.PartnerAvatar
 import com.myworld.core.designsystem.components.StatePlaceholder
 import com.myworld.core.designsystem.theme.CoupleThemePalettes
@@ -49,7 +67,9 @@ import com.myworld.core.model.AppSessionState
 import com.myworld.core.model.ChatMessage
 import com.myworld.core.model.DeleteMessageScope
 import com.myworld.core.model.MessageSyncState
+import com.myworld.core.model.MessageType
 import com.myworld.core.model.SharedChatThemeId
+import com.myworld.core.model.StickerItem
 import com.myworld.core.network.WsConnectionState
 
 @Composable
@@ -62,6 +82,24 @@ fun ChatRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val messages = viewModel.pagedMessages.collectAsLazyPagingItems()
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+        onResult = { uri -> uri?.let(viewModel::sendPhotoUri) },
+    )
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+        onResult = { uri -> uri?.let { viewModel.sendSelectedFileOrVideo(it, isVideo = true) } },
+    )
+    val filePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { uri -> uri?.let { viewModel.sendSelectedFileOrVideo(it, isVideo = false) } },
+    )
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { granted -> if (granted) viewModel.startVoiceRecording() },
+    )
 
     val linked = session as? AppSessionState.Linked
     if (linked == null) {
@@ -80,7 +118,6 @@ fun ChatRoute(
     val themeId = SharedChatThemeId.fromWireId(linked.couple.sharedThemeId)
     val palette = CoupleThemePalettes.chatPalette(themeId, isSystemInDarkTheme())
 
-    // Trigger read acknowledgements when unread incoming items are loaded in the visible timeline.
     val visibleCount = messages.itemCount
     LaunchedEffect(visibleCount) {
         val unreadIncomingIds = (0 until minOf(visibleCount, 20)).mapNotNull { index ->
@@ -171,7 +208,7 @@ fun ChatRoute(
             if (messages.itemCount == 0) {
                 StatePlaceholder(
                     title = "Say hello to $partnerLabel",
-                    description = "Messages are queued offline if your connection drops and delivered reliably when back online.",
+                    description = "Send messages, photos, voice notes, stickers, or files up to 200 MB.",
                     actionLabel = "Sync History",
                     onAction = viewModel::syncNow,
                     modifier = Modifier.align(Alignment.Center),
@@ -189,9 +226,33 @@ fun ChatRoute(
                     ) { index ->
                         val item = messages[index]
                         if (item != null) {
+                            val mediaId = item.source.mediaObjectId
+                            if (!item.isDeletedTombstone &&
+                                item.source.localMediaUri == null &&
+                                mediaId != null &&
+                                item.source.type == MessageType.IMAGE
+                            ) {
+                                LaunchedEffect(mediaId) {
+                                    viewModel.ensureMediaUrlResolved(mediaId)
+                                }
+                            }
                             MessageBubbleRow(
                                 item = item,
                                 palette = palette,
+                                resolvedUrl = mediaId?.let { uiState.resolvedMediaUrls[it] },
+                                isPlayingAudio = uiState.playingAudioMessageId == item.clientMessageId,
+                                onToggleAudio = { viewModel.toggleVoicePlayback(item.source) },
+                                onOpenAttachment = {
+                                    val url = item.source.localMediaUri
+                                        ?: mediaId?.let { uiState.resolvedMediaUrls[it] }
+                                    if (url != null) {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        }
+                                    } else if (mediaId != null) {
+                                        viewModel.ensureMediaUrlResolved(mediaId)
+                                    }
+                                },
                                 onLongClick = { viewModel.openMessageActions(item.source) },
                                 onRetry = { viewModel.retryMessage(item.clientMessageId) },
                             )
@@ -217,7 +278,28 @@ fun ChatRoute(
             }
         }
 
-        // Reply Preview Banner
+        if (uiState.attachTrayOpen) {
+            Surface(tonalElevation = 3.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    TextButton(onClick = {
+                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }) { Text("Photo") }
+                    TextButton(onClick = {
+                        videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                    }) { Text("Video") }
+                    TextButton(onClick = {
+                        filePicker.launch(arrayOf("application/pdf", "text/plain"))
+                    }) { Text("File") }
+                    TextButton(onClick = viewModel::openStickerPicker) { Text("Stickers") }
+                }
+            }
+        }
+
         uiState.replyTarget?.let { reply ->
             Surface(color = palette.headerContainer) {
                 Row(
@@ -240,30 +322,77 @@ fun ChatRoute(
             }
         }
 
-        // Composer Row
         Surface(tonalElevation = 2.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = uiState.draftText,
-                    onValueChange = viewModel::onDraftChanged,
-                    placeholder = { Text("Write a message...") },
-                    maxLines = 4,
-                    modifier = Modifier.weight(1f),
-                )
-                Button(
-                    onClick = viewModel::sendDraft,
-                    enabled = uiState.draftText.isNotBlank(),
+            if (uiState.isRecordingVoice) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Send")
+                    Text(
+                        text = "Recording voice note • ${formatDurationMs(uiState.recordingElapsedMs)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = viewModel::cancelVoiceRecording) { Text("Cancel") }
+                        Button(onClick = viewModel::stopAndSendVoiceNote) { Text("Send") }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TextButton(onClick = viewModel::toggleAttachTray) {
+                        Text("+")
+                    }
+                    OutlinedTextField(
+                        value = uiState.draftText,
+                        onValueChange = viewModel::onDraftChanged,
+                        placeholder = { Text("Message...") },
+                        maxLines = 4,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (uiState.draftText.isBlank()) {
+                        OutlinedButton(onClick = {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (granted) {
+                                viewModel.startVoiceRecording()
+                            } else {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        }) {
+                            Text("Mic")
+                        }
+                    } else {
+                        Button(onClick = viewModel::sendDraft) {
+                            Text("Send")
+                        }
+                    }
                 }
             }
         }
+    }
+
+    if (uiState.stickerPickerOpen) {
+        StickerPickerDialog(
+            uiState = uiState,
+            onQueryChange = viewModel::onStickerQueryChanged,
+            onCategorySelect = viewModel::onStickerCategorySelected,
+            onSendSticker = viewModel::sendSticker,
+            onToggleFavorite = viewModel::toggleFavoriteSticker,
+            onDismiss = viewModel::closeStickerPicker,
+        )
     }
 
     uiState.selectedMessage?.let { msg ->
@@ -308,6 +437,10 @@ fun ChatRoute(
 private fun MessageBubbleRow(
     item: ChatMessageUiItem,
     palette: com.myworld.core.designsystem.theme.ChatThemePalette,
+    resolvedUrl: String?,
+    isPlayingAudio: Boolean,
+    onToggleAudio: () -> Unit,
+    onOpenAttachment: () -> Unit,
     onLongClick: () -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -328,6 +461,7 @@ private fun MessageBubbleRow(
                     onLongClick = onLongClick,
                 )
                 .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item.replyPreview?.let { preview ->
                 Text(
@@ -336,12 +470,85 @@ private fun MessageBubbleRow(
                     color = fgColor.copy(alpha = 0.8f),
                 )
             }
-            Text(
-                text = item.displayText,
-                style = MaterialTheme.typography.bodyMedium,
-                fontStyle = if (item.isDeletedTombstone) FontStyle.Italic else FontStyle.Normal,
-                color = fgColor,
-            )
+
+            if (!item.isDeletedTombstone) {
+                when (item.source.type) {
+                    MessageType.IMAGE -> {
+                        val imgSource = item.source.localMediaUri ?: resolvedUrl
+                        if (imgSource != null) {
+                            AsyncImage(
+                                model = imgSource,
+                                contentDescription = "Shared photo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(200.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                            )
+                        } else {
+                            Text("Loading photo...", color = fgColor, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+
+                    MessageType.VOICE -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(onClick = onToggleAudio) {
+                                Text(if (isPlayingAudio) "Pause" else "Play", color = fgColor)
+                            }
+                            Text(
+                                text = "Voice • ${formatDurationMs(item.source.durationMs ?: 0L)}",
+                                color = fgColor,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+
+                    MessageType.VIDEO, MessageType.FILE -> {
+                        val sizeMb = ((item.source.sizeBytes ?: 0L) / (1024.0 * 1024.0))
+                        Text(
+                            text = "${item.source.type.name}: ${item.source.fileName ?: "Attachment"} (${String.format("%.1f", sizeMb)} MB)",
+                            color = fgColor,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.clickable(onClick = onOpenAttachment),
+                        )
+                    }
+
+                    MessageType.STICKER -> {
+                        Text(
+                            text = "✨ ${item.displayText}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = fgColor,
+                        )
+                    }
+
+                    else -> {
+                        Text(
+                            text = item.displayText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = fgColor,
+                        )
+                    }
+                }
+
+                val progress = item.source.uploadProgress
+                if (progress != null && progress in 0..99 && item.syncState == MessageSyncState.PENDING) {
+                    LinearProgressIndicator(
+                        progress = { progress / 100f },
+                        modifier = Modifier.fillMaxWidth().height(4.dp),
+                    )
+                }
+            } else {
+                Text(
+                    text = item.displayText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontStyle = FontStyle.Italic,
+                    color = fgColor,
+                )
+            }
+
             if (item.isMine && !item.isDeletedTombstone) {
                 val badge = when (item.syncState) {
                     MessageSyncState.PENDING, MessageSyncState.SENDING -> "Pending"
@@ -362,6 +569,86 @@ private fun MessageBubbleRow(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StickerPickerDialog(
+    uiState: ChatScreenUiState,
+    onQueryChange: (String) -> Unit,
+    onCategorySelect: (String?) -> Unit,
+    onSendSticker: (StickerItem) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val categories = listOf(
+        null to "All",
+        ChatViewModel.CATEGORY_FAVORITES to "Favorites",
+        "Cute Couples" to "Couples",
+        "Hugs" to "Hugs",
+        "Kisses" to "Kisses",
+        "Missing You" to "Missing",
+        "Good Morning" to "Morning",
+        "Good Night" to "Night",
+        "Funny" to "Funny",
+        "Celebrations" to "Celebrate",
+        "Playful" to "Playful",
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Stickers & GIFs") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = uiState.stickerQuery,
+                    onValueChange = onQueryChange,
+                    label = { Text("Search stickers") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    categories.forEach { (key, label) ->
+                        FilterChip(
+                            selected = uiState.selectedStickerCategory == key,
+                            onClick = { onCategorySelect(key) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                uiState.stickers.forEach { sticker ->
+                    val isFav = sticker.id in uiState.favoriteAssetIds
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSendSticker(sticker) }
+                            .padding(vertical = 6.dp, horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("${sticker.emojiFallback}  ${sticker.label} (${sticker.category})")
+                        TextButton(onClick = { onToggleFavorite(sticker.id) }) {
+                            Text(if (isFav) "★" else "☆")
+                        }
+                    }
+                }
+                if (!uiState.gifProviderConfigured) {
+                    Text(
+                        text = "External GIF search activates once a licensed GIF API key is configured on the backend.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 @Composable

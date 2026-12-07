@@ -27,6 +27,7 @@ android {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:database"))
+    implementation(project(":core:media"))
     api(project(":core:model"))
 
     api(libs.okhttp)

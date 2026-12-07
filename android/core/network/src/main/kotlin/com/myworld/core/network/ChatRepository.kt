@@ -1,5 +1,6 @@
 package com.myworld.core.network
 
+import android.net.Uri
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -7,11 +8,13 @@ import androidx.paging.map
 import com.myworld.core.common.BackoffCalculator
 import com.myworld.core.database.dao.MessageDao
 import com.myworld.core.database.entity.LocalMessageEntity
-import com.myworld.core.database.entity.SyncCursorEntity
+import com.myworld.core.media.StreamingMediaUploader
 import com.myworld.core.model.ChatMessage
 import com.myworld.core.model.DeleteMessageScope
+import com.myworld.core.model.ExpressionsCatalog
 import com.myworld.core.model.MessageSyncState
 import com.myworld.core.model.MessageType
+import com.myworld.core.model.StickerItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Instant
@@ -28,8 +31,19 @@ interface OutboxWorkTrigger {
 class ChatRepository @Inject constructor(
     private val api: MyWorldApiClient,
     private val messageDao: MessageDao,
+    private val mediaUploader: StreamingMediaUploader,
     private val outboxWorkTrigger: OutboxWorkTrigger,
 ) {
+    private data class CachedSignedUrl(
+        val url: String,
+        val expiresAtEpochMs: Long,
+    )
+
+    private val signedUrlCache = object : LinkedHashMap<String, CachedSignedUrl>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedSignedUrl>?): Boolean =
+            size > 100
+    }
+
     fun pagingMessages(coupleId: String): Flow<PagingData<ChatMessage>> {
         return Pager(
             config = PagingConfig(
@@ -82,6 +96,75 @@ class ChatRepository @Inject constructor(
         attemptSendSingle(pending)
     }
 
+    suspend fun sendStickerMessage(
+        coupleId: String,
+        senderId: String,
+        sticker: StickerItem,
+    ) {
+        val clientMessageId = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val pending = LocalMessageEntity(
+            clientMessageId = clientMessageId,
+            serverMessageId = null,
+            coupleId = coupleId,
+            senderId = senderId,
+            serverSequence = null,
+            messageType = MessageType.STICKER.name,
+            body = sticker.label,
+            mediaObjectId = null,
+            stickerId = sticker.id,
+            hiddenLocally = false,
+            syncState = MessageSyncState.PENDING.name,
+            retryCount = 0,
+            nextRetryAtEpochMs = now,
+            createdAtEpochMs = now,
+            deliveredAtEpochMs = null,
+            readAtEpochMs = null,
+        )
+        messageDao.insertIfAbsent(pending)
+        attemptSendSingle(pending)
+    }
+
+    suspend fun sendMediaMessage(
+        coupleId: String,
+        senderId: String,
+        type: MessageType,
+        localUri: Uri,
+        mimeType: String,
+        fileName: String?,
+        sizeBytes: Long,
+        durationMs: Long? = null,
+        caption: String? = null,
+    ) {
+        val clientMessageId = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val pending = LocalMessageEntity(
+            clientMessageId = clientMessageId,
+            serverMessageId = null,
+            coupleId = coupleId,
+            senderId = senderId,
+            serverSequence = null,
+            messageType = type.name,
+            body = caption?.trim()?.takeIf { it.isNotEmpty() },
+            localMediaUri = localUri.toString(),
+            mediaObjectId = null,
+            mimeType = mimeType,
+            fileName = fileName,
+            sizeBytes = sizeBytes,
+            durationMs = durationMs,
+            uploadProgress = 0,
+            hiddenLocally = false,
+            syncState = MessageSyncState.PENDING.name,
+            retryCount = 0,
+            nextRetryAtEpochMs = now,
+            createdAtEpochMs = now,
+            deliveredAtEpochMs = null,
+            readAtEpochMs = null,
+        )
+        messageDao.insertIfAbsent(pending)
+        attemptSendSingle(pending)
+    }
+
     suspend fun retryMessage(clientMessageId: String) {
         val existing = messageDao.findByClientId(clientMessageId) ?: return
         val now = System.currentTimeMillis()
@@ -108,13 +191,59 @@ class ChatRepository @Inject constructor(
 
     private suspend fun attemptSendSingle(item: LocalMessageEntity): Boolean {
         return runCatching {
-            val dto = api.sendTextMessage(
+            var resolvedMediaId = item.mediaObjectId
+            val localUriStr = item.localMediaUri
+            val localMime = item.mimeType
+            if (resolvedMediaId == null && localUriStr != null && localMime != null) {
+                val uri = Uri.parse(localUriStr)
+                val size = item.sizeBytes ?: 0L
+                val intent = api.initiateMediaUpload(
+                    coupleId = item.coupleId,
+                    mimeType = localMime,
+                    sizeBytes = size,
+                    fileName = item.fileName,
+                    durationMs = item.durationMs,
+                )
+                val completedParts = if (intent.multipart) {
+                    mediaUploader.uploadMultipart(
+                        parts = intent.parts.map { it.partNumber to it.url },
+                        sourceUri = uri,
+                        totalBytes = size,
+                        partSizeBytes = intent.partSizeBytes,
+                        onProgress = { pct -> messageDao.updateUploadProgress(item.clientMessageId, pct) },
+                    ).map { UploadedPartReceiptDto(it.partNumber, it.eTag) }
+                } else {
+                    val putUrl = intent.singlePutUrl
+                        ?: throw IllegalStateException("Upload intent missing singlePutUrl")
+                    mediaUploader.uploadSinglePut(
+                        presignedUrl = putUrl,
+                        sourceUri = uri,
+                        mimeType = localMime,
+                        totalBytes = size,
+                        onProgress = { pct -> messageDao.updateUploadProgress(item.clientMessageId, pct) },
+                    )
+                    emptyList()
+                }
+                api.completeMediaUpload(item.coupleId, intent.mediaId, completedParts)
+                resolvedMediaId = intent.mediaId
+                messageDao.upsert(item.copy(mediaObjectId = resolvedMediaId, uploadProgress = 100))
+            }
+
+            val dto = api.sendTypedMessage(
                 coupleId = item.coupleId,
                 clientMessageId = item.clientMessageId,
-                body = item.body.orEmpty(),
+                messageType = item.messageType,
+                body = item.body,
                 replyToMessageId = item.replyToMessageId,
+                mediaObjectId = resolvedMediaId,
+                stickerId = item.stickerId,
             )
-            messageDao.upsert(dto.toEntity(replyPreviewBody = item.replyPreviewBody))
+            messageDao.upsert(
+                dto.toEntity(
+                    replyPreviewBody = item.replyPreviewBody,
+                    localMediaUri = item.localMediaUri,
+                ),
+            )
         }.fold(
             onSuccess = { true },
             onFailure = { err ->
@@ -140,9 +269,41 @@ class ChatRepository @Inject constructor(
         )
     }
 
-    /**
-     * Cursor-based forward reconciliation. Persists to Room BEFORE acknowledging delivery.
-     */
+    suspend fun resolveSignedDownloadUrl(coupleId: String, mediaObjectId: String): String? {
+        val now = System.currentTimeMillis()
+        synchronized(signedUrlCache) {
+            val cached = signedUrlCache[mediaObjectId]
+            if (cached != null && cached.expiresAtEpochMs > now + 30_000L) {
+                return cached.url
+            }
+        }
+        return runCatching {
+            val resp = api.getMediaDownloadUrl(coupleId, mediaObjectId)
+            val expiresAt = now + (resp.expiresInSeconds * 1_000L)
+            synchronized(signedUrlCache) {
+                signedUrlCache[mediaObjectId] = CachedSignedUrl(resp.url, expiresAt)
+            }
+            resp.url
+        }.getOrNull()
+    }
+
+    suspend fun getExpressionsCatalog(
+        coupleId: String,
+        category: String? = null,
+        query: String? = null,
+    ): ExpressionsCatalog = api.getExpressionsCatalog(coupleId, category, query).toDomain()
+
+    suspend fun getExpressionFavorites(coupleId: String): List<String> =
+        api.getExpressionFavorites(coupleId)
+
+    suspend fun toggleFavorite(coupleId: String, assetId: String, favorite: Boolean) {
+        if (favorite) {
+            api.addExpressionFavorite(coupleId, assetId)
+        } else {
+            api.removeExpressionFavorite(coupleId, assetId)
+        }
+    }
+
     suspend fun syncForward(coupleId: String, myUserId: String) {
         var cursor = messageDao.getCursor(coupleId, STREAM_MESSAGES) ?: 0L
         var keepPaging = true
@@ -150,7 +311,10 @@ class ChatRepository @Inject constructor(
             val page = api.syncMessagesAfter(coupleId = coupleId, afterSeq = cursor, limit = 50)
             val entities = page.messages.map { dto ->
                 val existing = messageDao.findByClientId(dto.clientMessageId)
-                dto.toEntity(replyPreviewBody = existing?.replyPreviewBody)
+                dto.toEntity(
+                    replyPreviewBody = existing?.replyPreviewBody,
+                    localMediaUri = existing?.localMediaUri,
+                )
             }
             val nextCursor = page.messages.maxOfOrNull { it.serverSequence } ?: cursor
             messageDao.commitRemoteSync(
@@ -177,7 +341,10 @@ class ChatRepository @Inject constructor(
         if (page.messages.isNotEmpty()) {
             val entities = page.messages.map { dto ->
                 val existing = messageDao.findByClientId(dto.clientMessageId)
-                dto.toEntity(replyPreviewBody = existing?.replyPreviewBody)
+                dto.toEntity(
+                    replyPreviewBody = existing?.replyPreviewBody,
+                    localMediaUri = existing?.localMediaUri,
+                )
             }
             messageDao.upsertAll(entities)
         }
@@ -222,7 +389,10 @@ class ChatRepository @Inject constructor(
             is CoupleRealtimeEvent.MessageCreated -> {
                 val dto = event.message
                 val existing = messageDao.findByClientId(dto.clientMessageId)
-                val entity = dto.toEntity(replyPreviewBody = existing?.replyPreviewBody)
+                val entity = dto.toEntity(
+                    replyPreviewBody = existing?.replyPreviewBody,
+                    localMediaUri = existing?.localMediaUri,
+                )
                 val currentCursor = messageDao.getCursor(coupleId, STREAM_MESSAGES) ?: 0L
                 messageDao.commitRemoteSync(
                     messages = listOf(entity),
@@ -247,7 +417,10 @@ class ChatRepository @Inject constructor(
         }
     }
 
-    private fun ChatMessageDto.toEntity(replyPreviewBody: String?): LocalMessageEntity {
+    private fun ChatMessageDto.toEntity(
+        replyPreviewBody: String?,
+        localMediaUri: String?,
+    ): LocalMessageEntity {
         val deletedMs = deletedForEveryoneAt?.let(::parseIso)
         val deliveredMs = deliveredAt?.let(::parseIso)
         val readMs = readAt?.let(::parseIso)
@@ -265,7 +438,14 @@ class ChatRepository @Inject constructor(
             serverSequence = serverSequence,
             messageType = messageType,
             body = if (deletedMs != null) null else body,
-            mediaObjectId = mediaObjectId,
+            localMediaUri = if (deletedMs != null) null else localMediaUri,
+            mediaObjectId = if (deletedMs != null) null else mediaObjectId,
+            mimeType = if (deletedMs != null) null else mimeType,
+            fileName = if (deletedMs != null) null else fileName,
+            sizeBytes = if (deletedMs != null) null else sizeBytes,
+            durationMs = if (deletedMs != null) null else durationMs,
+            uploadProgress = null,
+            stickerId = if (deletedMs != null) null else stickerId,
             replyToMessageId = replyToMessageId,
             replyPreviewBody = if (deletedMs != null) null else replyPreviewBody,
             hiddenLocally = false,
@@ -289,6 +469,14 @@ class ChatRepository @Inject constructor(
         body = body,
         replyToMessageId = replyToMessageId,
         replyPreviewBody = replyPreviewBody,
+        localMediaUri = localMediaUri,
+        mediaObjectId = mediaObjectId,
+        mimeType = mimeType,
+        fileName = fileName,
+        sizeBytes = sizeBytes,
+        durationMs = durationMs,
+        uploadProgress = uploadProgress,
+        stickerId = stickerId,
         syncState = runCatching { MessageSyncState.valueOf(syncState) }.getOrDefault(MessageSyncState.PENDING),
         createdAtEpochMs = createdAtEpochMs,
         deliveredAtEpochMs = deliveredAtEpochMs,

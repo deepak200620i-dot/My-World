@@ -4,12 +4,15 @@ import com.myworld.core.model.CoupleMember
 import com.myworld.core.model.CoupleSpace
 import com.myworld.core.model.CoupleStatus
 import com.myworld.core.model.CreatedInvite
+import com.myworld.core.model.ExpressionsCatalog
+import com.myworld.core.model.GifItem
 import com.myworld.core.model.LoveClockDateMode
 import com.myworld.core.model.MoodPreset
 import com.myworld.core.model.MoodStatus
 import com.myworld.core.model.NotificationPreference
 import com.myworld.core.model.PendingInviteSummary
 import com.myworld.core.model.PrivacySettings
+import com.myworld.core.model.StickerItem
 import com.myworld.core.model.UpdateCoupleSettingsInput
 import com.myworld.core.model.UserProfile
 import kotlinx.serialization.Serializable
@@ -211,8 +214,11 @@ data class UpdateMoodRequestDto(
 @Serializable
 data class SendMessageRequestDto(
     val clientMessageId: String,
-    val body: String,
+    val messageType: String = "TEXT",
+    val body: String? = null,
     val replyToMessageId: String? = null,
+    val mediaObjectId: String? = null,
+    val stickerId: String? = null,
 )
 
 @Serializable
@@ -226,6 +232,11 @@ data class ChatMessageDto(
     val body: String? = null,
     val replyToMessageId: String? = null,
     val mediaObjectId: String? = null,
+    val mimeType: String? = null,
+    val fileName: String? = null,
+    val sizeBytes: Long? = null,
+    val durationMs: Long? = null,
+    val stickerId: String? = null,
     val createdAt: String,
     val deliveredAt: String? = null,
     val readAt: String? = null,
@@ -289,6 +300,97 @@ data class PrivacySettingsDto(
     fun toDomain() = PrivacySettings(
         readReceiptsEnabled = readReceiptsEnabled,
         typingIndicatorsEnabled = typingIndicatorsEnabled,
+    )
+}
+
+@Serializable
+data class UploadIntentRequestDto(
+    val mimeType: String,
+    val sizeBytes: Long,
+    val fileName: String? = null,
+    val durationMs: Long? = null,
+)
+
+@Serializable
+data class UploadPartUrlDto(
+    val partNumber: Int,
+    val url: String,
+)
+
+@Serializable
+data class UploadIntentResponseDto(
+    val mediaId: String,
+    val multipart: Boolean,
+    val partSizeBytes: Long,
+    val singlePutUrl: String? = null,
+    val parts: List<UploadPartUrlDto> = emptyList(),
+    val expiresInSeconds: Long,
+)
+
+@Serializable
+data class UploadedPartReceiptDto(
+    val partNumber: Int,
+    val eTag: String,
+)
+
+@Serializable
+data class CompleteUploadRequestDto(
+    val parts: List<UploadedPartReceiptDto> = emptyList(),
+    val checksumSha256: String? = null,
+)
+
+@Serializable
+data class CompleteUploadResponseDto(
+    val mediaId: String,
+    val uploadStatus: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+)
+
+@Serializable
+data class MediaDownloadResponseDto(
+    val mediaId: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val fileName: String? = null,
+    val durationMs: Long? = null,
+    val url: String,
+    val expiresInSeconds: Long,
+)
+
+@Serializable
+data class StickerItemDto(
+    val id: String,
+    val packId: String,
+    val category: String,
+    val label: String,
+    val emojiFallback: String,
+    val tags: List<String> = emptyList(),
+) {
+    fun toDomain() = StickerItem(id, packId, category, label, emojiFallback, tags)
+}
+
+@Serializable
+data class GifItemDto(
+    val id: String,
+    val title: String,
+    val previewUrl: String,
+    val fullUrl: String,
+    val source: String,
+) {
+    fun toDomain() = GifItem(id, title, previewUrl, fullUrl, source)
+}
+
+@Serializable
+data class ExpressionsSearchResponseDto(
+    val stickers: List<StickerItemDto> = emptyList(),
+    val gifs: List<GifItemDto> = emptyList(),
+    val gifProviderConfigured: Boolean = false,
+) {
+    fun toDomain() = ExpressionsCatalog(
+        stickers = stickers.map { it.toDomain() },
+        gifs = gifs.map { it.toDomain() },
+        gifProviderConfigured = gifProviderConfigured,
     )
 }
 

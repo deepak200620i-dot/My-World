@@ -123,10 +123,80 @@ class MyWorldApiClient @Inject constructor(
         "/api/v1/couples/$coupleId/messages",
         SendMessageRequestDto(
             clientMessageId = clientMessageId,
+            messageType = "TEXT",
             body = body,
             replyToMessageId = replyToMessageId,
         ),
     )
+
+    suspend fun sendTypedMessage(
+        coupleId: String,
+        clientMessageId: String,
+        messageType: String,
+        body: String? = null,
+        replyToMessageId: String? = null,
+        mediaObjectId: String? = null,
+        stickerId: String? = null,
+    ): ChatMessageDto = post(
+        "/api/v1/couples/$coupleId/messages",
+        SendMessageRequestDto(
+            clientMessageId = clientMessageId,
+            messageType = messageType,
+            body = body,
+            replyToMessageId = replyToMessageId,
+            mediaObjectId = mediaObjectId,
+            stickerId = stickerId,
+        ),
+    )
+
+    suspend fun initiateMediaUpload(
+        coupleId: String,
+        mimeType: String,
+        sizeBytes: Long,
+        fileName: String?,
+        durationMs: Long?,
+    ): UploadIntentResponseDto = post(
+        "/api/v1/couples/$coupleId/media/upload-intent",
+        UploadIntentRequestDto(mimeType, sizeBytes, fileName, durationMs),
+    )
+
+    suspend fun completeMediaUpload(
+        coupleId: String,
+        mediaId: String,
+        parts: List<UploadedPartReceiptDto>,
+    ): CompleteUploadResponseDto = post(
+        "/api/v1/couples/$coupleId/media/$mediaId/complete",
+        CompleteUploadRequestDto(parts = parts),
+    )
+
+    suspend fun getMediaDownloadUrl(
+        coupleId: String,
+        mediaId: String,
+    ): MediaDownloadResponseDto = get("/api/v1/couples/$coupleId/media/$mediaId/download-url")
+
+    suspend fun getExpressionsCatalog(
+        coupleId: String,
+        category: String? = null,
+        query: String? = null,
+    ): ExpressionsSearchResponseDto {
+        val params = buildList {
+            if (!category.isNullOrBlank()) add("category=${java.net.URLEncoder.encode(category, "UTF-8")}")
+            if (!query.isNullOrBlank()) add("query=${java.net.URLEncoder.encode(query, "UTF-8")}")
+        }
+        val suffix = if (params.isEmpty()) "" else "?${params.joinToString("&")}"
+        return get("/api/v1/couples/$coupleId/expressions/catalog$suffix")
+    }
+
+    suspend fun getExpressionFavorites(coupleId: String): List<String> =
+        get("/api/v1/couples/$coupleId/expressions/favorites")
+
+    suspend fun addExpressionFavorite(coupleId: String, assetId: String) {
+        putEmpty("/api/v1/couples/$coupleId/expressions/favorites/$assetId")
+    }
+
+    suspend fun removeExpressionFavorite(coupleId: String, assetId: String) {
+        delete("/api/v1/couples/$coupleId/expressions/favorites/$assetId")
+    }
 
     suspend fun syncMessagesAfter(
         coupleId: String,
@@ -237,6 +307,14 @@ class MyWorldApiClient @Inject constructor(
                 if (!resp.isSuccessful) throw toApiException(resp.code, resp.body?.string().orEmpty())
             }
         }
+
+    private suspend fun putEmpty(path: String): Unit = withContext(dispatchers.io) {
+        val empty = "".toRequestBody(jsonMedia)
+        val request = Request.Builder().url("$baseUrl$path").put(empty).build()
+        client.newCall(request).execute().use { resp ->
+            if (!resp.isSuccessful) throw toApiException(resp.code, resp.body?.string().orEmpty())
+        }
+    }
 
     private suspend fun delete(path: String): Unit = withContext(dispatchers.io) {
         val request = Request.Builder().url("$baseUrl$path").delete().build()

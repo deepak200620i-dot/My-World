@@ -111,12 +111,18 @@ interface MessageDao {
         UPDATE local_messages
         SET body = NULL,
             replyPreviewBody = NULL,
+            localMediaUri = NULL,
+            mediaObjectId = NULL,
+            stickerId = NULL,
             syncState = 'DELETED_FOR_EVERYONE',
             deletedForEveryoneAtEpochMs = :deletedAtEpochMs
         WHERE serverMessageId = :serverMessageId
         """,
     )
     suspend fun markDeletedForEveryone(serverMessageId: String, deletedAtEpochMs: Long)
+
+    @Query("UPDATE local_messages SET uploadProgress = :progress WHERE clientMessageId = :clientMessageId")
+    suspend fun updateUploadProgress(clientMessageId: String, progress: Int?)
 
     @Query("UPDATE local_messages SET hiddenLocally = 1 WHERE clientMessageId = :clientMessageId")
     suspend fun hideLocally(clientMessageId: String)

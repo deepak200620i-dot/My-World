@@ -68,11 +68,42 @@ data class ChatMessage(
     val body: String?,
     val replyToMessageId: String? = null,
     val replyPreviewBody: String? = null,
+    val localMediaUri: String? = null,
+    val mediaObjectId: String? = null,
+    val mimeType: String? = null,
+    val fileName: String? = null,
+    val sizeBytes: Long? = null,
+    val durationMs: Long? = null,
+    val uploadProgress: Int? = null,
+    val stickerId: String? = null,
     val syncState: MessageSyncState,
     val createdAtEpochMs: Long,
     val deliveredAtEpochMs: Long? = null,
     val readAtEpochMs: Long? = null,
     val deletedForEveryoneAtEpochMs: Long? = null,
+)
+
+data class StickerItem(
+    val id: String,
+    val packId: String,
+    val category: String,
+    val label: String,
+    val emojiFallback: String,
+    val tags: List<String> = emptyList(),
+)
+
+data class GifItem(
+    val id: String,
+    val title: String,
+    val previewUrl: String,
+    val fullUrl: String,
+    val source: String,
+)
+
+data class ExpressionsCatalog(
+    val stickers: List<StickerItem>,
+    val gifs: List<GifItem>,
+    val gifProviderConfigured: Boolean,
 )
 
 enum class DeleteMessageScope {

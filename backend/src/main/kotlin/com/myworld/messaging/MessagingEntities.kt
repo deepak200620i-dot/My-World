@@ -34,6 +34,8 @@ class ConversationMessageEntity(
     val replyToMessageId: UUID? = null,
     @Column(name = "media_object_id")
     val mediaObjectId: UUID? = null,
+    @Column(name = "metadata_json")
+    var metadataJson: String? = null,
     @Column(name = "created_at", nullable = false)
     val createdAt: Instant = Instant.now(),
     @Column(name = "deleted_for_everyone_at")

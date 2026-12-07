@@ -21,10 +21,12 @@ import java.util.UUID
 data class SendMessageRequest(
     @field:NotNull
     val clientMessageId: UUID,
-    @field:NotBlank
+    val messageType: String = "TEXT",
     @field:Size(max = 4000)
-    val body: String,
+    val body: String? = null,
     val replyToMessageId: UUID? = null,
+    val mediaObjectId: UUID? = null,
+    val stickerId: String? = null,
 )
 
 data class AckMessagesRequest(
@@ -45,12 +47,15 @@ class MessageController(
         @Valid @RequestBody request: SendMessageRequest,
     ): ChatMessageDto {
         rateLimiter.checkAllowed(key = "msg:send:${principal.userId}", maxRequests = 60, windowSeconds = 60)
-        return messageService.sendTextMessage(
+        return messageService.sendMessage(
             userId = principal.userId,
             coupleId = coupleId,
             clientMessageId = request.clientMessageId,
+            messageTypeRaw = request.messageType,
             rawBody = request.body,
             replyToMessageId = request.replyToMessageId,
+            mediaObjectId = request.mediaObjectId,
+            stickerId = request.stickerId,
         )
     }
 

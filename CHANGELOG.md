@@ -1,5 +1,10 @@
 # Changelog — My World
 
+## [0.5.0-m4] - 2026-12-07
+### Added
+- Backend `media` (S3/MinIO single & 10 MB-chunk multipart presigned uploads up to 200 MB, `MagicByteValidator`, short-lived signed download URLs, S3 object deletion on message delete-for-everyone, Flyway `V5`), `expressions` (curated 8-category sticker catalog, favorites, gated GIF search), and media/sticker message support.
+- Android Room v4 (`MIGRATION_3_4`), EXIF-stripped `ImageCompressor`, `VoiceNoteRecorder`/`VoiceNotePlayer`, streaming 8 KB-buffer `StreamingMediaUploader`, Chat attachment tray, voice recording bar, inline media/voice/sticker bubbles, and Sticker/GIF picker.
+
 ## [0.4.0-m3] - 2026-12-06
 ### Added
 - Backend `messaging`, `realtime` (STOMP `/ws` with JWT & couple-topic authorization), `notifications` (FCM token lifecycle, category preferences, quiet hours), privacy toggles (`PATCH /users/me/privacy`), and Flyway `V4`.

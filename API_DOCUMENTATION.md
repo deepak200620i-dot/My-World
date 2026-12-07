@@ -41,10 +41,12 @@ All endpoints require `Authorization: Bearer <access_jwt>` unless marked `[Publi
 - `DELETE /api/v1/couples/{coupleId}/messages/{messageId}?scope=SELF|EVERYONE` — Enforces `<= 10 minutes after seen` rule for `EVERYONE` (`deliveredAt + 10m` fallback when read receipts disabled).
 - `PUT/DELETE /api/v1/devices/fcm-token` & `GET/PUT /api/v1/notifications/preferences` — Device FCM registration and category preferences.
 
-## 5. Media (M4, Max 200 MB, Multipart)
-- `POST /api/v1/couples/{coupleId}/media/upload-intent` — Validates MIME/size (`<= 209,715,200` bytes); returns single presigned PUT (`<= 5 MB`) or S3 multipart part URLs (`> 5 MB`).
-- `POST /api/v1/couples/{coupleId}/media/{mediaId}/complete` — Finalizes multipart upload, checks magic bytes, marks `READY`.
-- `GET /api/v1/couples/{coupleId}/media/{mediaId}/download-url` — Returns short-lived (5–15 min) presigned GET URL.
+## 5. Media & Expressions (M4 — Implemented, Max 200 MB, Multipart)
+- `POST /api/v1/couples/{coupleId}/media/upload-intent` — Validates allowlisted MIME + size (`<= 209,715,200` bytes); returns single presigned PUT (`<= 10 MB`) or S3 multipart part URLs (`> 10 MB`). Rate-limited.
+- `POST /api/v1/couples/{coupleId}/media/{mediaId}/complete` — Finalizes multipart upload, verifies actual object size & magic bytes (`MagicByteValidator`), marks `READY` (or deletes & rejects on spoofed content).
+- `GET /api/v1/couples/{coupleId}/media/{mediaId}/download-url` — Returns short-lived (10 min) presigned GET URL.
+- `GET /api/v1/couples/{coupleId}/expressions/catalog?category=&query=` — Returns curated sticker catalog and licensed GIF search results (when `GIPHY_API_KEY` is configured).
+- `GET/PUT/DELETE /api/v1/couples/{coupleId}/expressions/favorites/{assetId}` — Manages couple-scoped sticker/GIF favorites.
 
 ## 6. Mood Status (M2 — Implemented) & Calendar / Dates / Calling / Games (M5–M8)
 - `GET /api/v1/couples/{coupleId}/mood` — Returns non-expired partner & user mood statuses.
