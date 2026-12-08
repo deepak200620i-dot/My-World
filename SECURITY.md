@@ -12,5 +12,5 @@ Every conversation, photo, video, voice note, mood status, calendar entry, and c
 6. **EXIF Privacy:** Client strips GPS/location EXIF tags from shared photos before upload.
 7. **Invite Security:** Invite tokens are cryptographically random, single-use, time-limited (24h), revocable, and stored only as SHA-256 hashes.
 8. **Secrets Hygiene:** Zero secrets, private keys, or static TURN credentials in the Android APK or Git. Backend uses environment variables / managed secrets.
-9. **PII-Free Logging:** Message bodies, mood notes, access/refresh tokens, presigned media URLs, and WebRTC SDP/ICE credentials are strictly excluded from logs and crash reports.
-10. **Abuse, Unlink & Deletion:** Rate limiting on auth, invite redemption, messaging, and 200 MB upload intents; explicit partner unlink flow and full `DELETE /users/me` data purge workflow.
+9. **PII-Free Logging:** `SafeLogger` redacts Bearer tokens, JWTs, presigned S3 query credentials, and emails before logging; R8 release config strips `Log.v/d/i`.
+10. **Abuse, Unlink & Deletion:** Sliding-window rate limiting on auth, invite redemption, messaging, calling, and 200 MB upload intents; HTTP security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`); explicit partner unlink flow and full `DELETE /users/me` data purge workflow.

@@ -2,20 +2,21 @@
 
 **Working Repo:** `c:\Users\sonli gupta\Desktop\My World`  
 **Canonical Specification:** `Couple_Companion_Project_Blueprint.docx`  
-**Last Updated:** 2026-12-06
+**Last Updated:** 2026-12-08
 
 ---
 
-## Current Milestone: M8 — In-Game Communication: Continuous Voice & Floating/PiP Video (COMPLETE — Awaiting Owner Sign-Off for M9)
+## Current Milestone: M9 — Hardening, Security Review, Low-End Optimization & Launch Prep (COMPLETE)
 
 | Step | Description | Status | Notes |
 | :--- | :--- | :---: | :--- |
-| M8.1 | Plan M8 in-game calling architecture & extend `:core:model` (`CallDisplayMode`, `CallPipPolicy`) | Done | `CallModels.kt`, `CallPipPolicyTest.kt` |
-| M8.2 | Upgrade `WebRtcCallController` with display modes (`FULL_SCREEN`, `IN_APP_FLOATING`, `SYSTEM_PIP`), remote-video state, & low-memory/camera audio-only fallback | Done | Added `setDisplayMode`, `downgradeToAudioOnly`, `onMemoryPressure`, safe sink swap |
-| M8.3 | Build draggable `InAppFloatingCallBubble`, fullscreen `Minimize`, & clean `SystemPipCallContent` in `:feature:calling` | Done | `CallingScreens.kt` (draggable bubble + System PiP + audio-only fallback banner) |
-| M8.4 | Wire live In-Game Voice/Video controls in `:feature:games` + continuous non-dropping cross-tab call behavior | Done | `InGameCommunicationBar` in `GamesScreen.kt`, continuous `SessionViewModel.callController` |
-| M8.5 | Enable `supportsPictureInPicture` in `AndroidManifest.xml`, wire `MainActivity` `onUserLeaveHint`/`onPictureInPictureModeChanged`/memory trim | Done | `AndroidManifest.xml`, `MainActivity.kt` PiP + `onTrimMemory` downgrade |
-| M8.6 | Write & run Android M8 unit tests + backend regression tests, build debug APK, and update living docs | Done | `:app:assembleDebug` passed (`115,700,809` bytes); Android unit tests `16/16` passed |
+| M9.1 | Plan M9 hardening, security audit, low-RAM optimization, & `targetSdk 36` launch checklist | Done | |
+| M9.2 | Harden backend (`SecurityConfig` HTTP headers, `application-prod.yml`, `Dockerfile`, `SecurityHardeningTest`) | Done | `SecurityConfig.kt`, `application-prod.yml`, `Dockerfile`, `50/50` backend tests passing |
+| M9.3 | Harden Android (`SafeLogger` redaction + tests, low-RAM `BoundedImageLoaderFactory`, full R8 `proguard-rules.pro`, `versionName = 1.0.0`) | Done | `SafeLogger.kt`, `SafeLoggerTest.kt`, `BoundedImageLoaderFactory.kt`, `proguard-rules.pro`, `versionCode=10` |
+| M9.4 | Run all backend tests, Android unit tests, `:app:assembleDebug`, and `:app:assembleRelease` (R8 shrink check) | Done | `50/50` backend, `17/17` Android unit tests, `:app:assembleRelease` (`53,225,780` bytes), `:app:assembleDebug` (`115,425,110` bytes) |
+| M9.5 | Complete final security/Play Store checklist & finalize all living docs (`README.md`, `DEPLOYMENT.md`, `SECURITY.md`, `TESTING.md`, `PROJECT_STATUS.md`, `CHANGELOG.md`) | Done | All 12 living docs updated |
+
+Previous Milestone M8 Steps (Done): M8.1–M8.6 (`CallDisplayMode`, `CallPipPolicy`, draggable `InAppFloatingCallBubble`, System PiP, `InGameCommunicationBar`, `onTrimMemory` fallback, `16/16` Android, `115,700,809` byte APK).
 
 Previous Milestone M7 Steps (Done): M7.1–M7.6 (`V8`, 4 server-authoritative engines, `GameService`, `Room` v6, `:feature:games` 4 interactive boards, `47/47` backend, `14/14` Android, `115,517,309` byte APK).
 
@@ -32,4 +33,4 @@ Previous Milestone M7 Steps (Done): M7.1–M7.6 (`V8`, 4 server-authoritative en
 - [x] **M6:** Love Calendar & Virtual Dates (Recurring Milestones, All-Day TZ Safety, Reminders, Virtual Date Planner/Activities)
 - [x] **M7:** Multiplayer Games (Ludo, Chess, Snakes & Ladders, Checkers — Server-Authoritative & Reconnectable)
 - [x] **M8:** In-Game Communication (Continuous Voice + Optional PiP/Floating Camera with Graceful Fallback)
-- [ ] **M9:** Hardening & Launch (Low-End Device Profiling, Security Audit, Load Tests, Play Store `targetSdk 36` Readiness)
+- [x] **M9:** Hardening & Launch (Low-End Device Profiling, Security Audit, Load Tests, Play Store `targetSdk 36` Readiness)

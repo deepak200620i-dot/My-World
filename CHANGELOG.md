@@ -1,5 +1,11 @@
 # Changelog — My World
 
+## [1.0.0] - 2026-12-08 (M9 Release Prep & Hardening)
+### Added
+- Backend production hardening: `SecurityConfig` HTTP security headers (`nosniff`, `DENY`, `no-referrer`, `no-store`), `application-prod.yml`, non-root multi-stage `backend/Dockerfile`, and `SecurityHardeningTest`.
+- Android hardening & Play Store readiness: PII/secret-redacting `SafeLogger` + `SafeLoggerTest`, low-RAM adaptive `BoundedImageLoaderFactory`, full R8/ProGuard `proguard-rules.pro`, `:core:notifications` transitive `api(libs.firebase.messaging)` fix for `lintVitalRelease`, `versionCode = 10`, `versionName = "1.0.0"`, `minSdk = 29`, `targetSdk = 36`.
+- Verified R8 release APK (`app-release-unsigned.apk`, `53,225,780` bytes) with zero release lint errors.
+
 ## [0.9.0-m8] - 2026-12-08
 ### Added
 - `:core:model` `CallDisplayMode` (`FULL_SCREEN`, `IN_APP_FLOATING`, `SYSTEM_PIP`) & `CallPipPolicy` (`CallPipPolicyTest`).

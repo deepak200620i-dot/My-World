@@ -33,7 +33,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.work.runtime.ktx)
     implementation(libs.androidx.hilt.work)
-    implementation(libs.firebase.messaging)
+    api(libs.firebase.messaging)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     ksp(libs.androidx.hilt.compiler)

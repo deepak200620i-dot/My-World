@@ -28,8 +28,8 @@ android {
         applicationId = "com.myworld.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-m1"
+        versionCode = 10
+        versionName = "1.0.0"
 
         buildConfigField("String", "API_BASE_URL", "\"${configProp("MYWORLD_API_BASE_URL", "https://10.0.2.2:8443")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${configProp("MYWORLD_GOOGLE_WEB_CLIENT_ID", "")}\"")

@@ -1,0 +1,35 @@
+# My World — Production Profile (activate via SPRING_PROFILES_ACTIVE=prod)
+
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  datasource:
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:20}
+      minimum-idle: 4
+      connection-timeout: 5000
+      leak-detection-threshold: 10000
+
+server:
+  forward-headers-strategy: framework
+  shutdown: graceful
+  compression:
+    enabled: true
+    min-response-size: 1024
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  level:
+    root: WARN
+    com.myworld: INFO
+    org.springframework.web: WARN

@@ -44,8 +44,8 @@ cd backend
 .\gradlew.bat test
 ```
 
-### Build & Test Android
+### Build & Test Android (Debug & R8 Release)
 ```powershell
 cd android
-.\gradlew.bat :app:assembleDebug testDebugUnitTest
+.\gradlew.bat :core:model:test :core:common:testDebugUnitTest :core:network:testDebugUnitTest :core:database:testDebugUnitTest :feature:home:testDebugUnitTest :feature:together:testDebugUnitTest :feature:games:testDebugUnitTest :app:assembleDebug :app:assembleRelease
 ```
