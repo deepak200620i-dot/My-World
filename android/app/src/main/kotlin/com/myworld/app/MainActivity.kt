@@ -1,14 +1,20 @@
 package com.myworld.app
 
 import android.Manifest
+import android.app.AppOpsManager
+import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -35,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -45,7 +50,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.myworld.core.designsystem.theme.MyWorldTheme
 import com.myworld.core.model.AppSessionState
+import com.myworld.core.model.CallDisplayMode
 import com.myworld.core.model.CallPhase
+import com.myworld.core.model.CallPipPolicy
 import com.myworld.core.model.CallType
 import com.myworld.feature.auth.AuthRoute
 import com.myworld.feature.auth.CoupleLinkingRoute
@@ -59,20 +66,90 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    private val sessionViewModel: SessionViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val supportsPip = supportsSystemPip()
         setContent {
             MyWorldTheme {
-                MyWorldRoot()
+                MyWorldRoot(
+                    sessionViewModel = sessionViewModel,
+                    supportsSystemPip = supportsPip,
+                    onEnterSystemPip = ::enterSystemPipIfEligible,
+                )
             }
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (CallPipPolicy.shouldEnterSystemPipOnLeave(
+                state = sessionViewModel.callState.value,
+                deviceSupportsSystemPip = supportsSystemPip(),
+                isPipPermissionAllowed = isPipPermissionAllowed(),
+            )
+        ) {
+            enterSystemPipIfEligible()
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        val current = sessionViewModel.callState.value
+        if (current.phase != CallPhase.IDLE) {
+            sessionViewModel.callController.setDisplayMode(
+                if (isInPictureInPictureMode) CallDisplayMode.SYSTEM_PIP else CallDisplayMode.IN_APP_FLOATING,
+            )
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        sessionViewModel.callController.onMemoryPressure(level)
+    }
+
+    private fun supportsSystemPip(): Boolean =
+        packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    @Suppress("DEPRECATION")
+    private fun isPipPermissionAllowed(): Boolean {
+        val appOps = getSystemService(AppOpsManager::class.java) ?: return false
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_PICTURE_IN_PICTURE, Process.myUid(), packageName)
+        } else {
+            AppOpsManager.MODE_ALLOWED
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun enterSystemPipIfEligible() {
+        if (!supportsSystemPip() || !isPipPermissionAllowed()) {
+            sessionViewModel.callController.setDisplayMode(CallDisplayMode.IN_APP_FLOATING)
+            return
+        }
+        val params = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(9, 16))
+            .build()
+        val entered = runCatching { enterPictureInPictureMode(params) }.getOrDefault(false)
+        if (entered) {
+            sessionViewModel.callController.setDisplayMode(CallDisplayMode.SYSTEM_PIP)
+        } else {
+            sessionViewModel.callController.setDisplayMode(CallDisplayMode.IN_APP_FLOATING)
         }
     }
 }
 
 @Composable
 private fun MyWorldRoot(
-    sessionViewModel: SessionViewModel = hiltViewModel(),
+    sessionViewModel: SessionViewModel,
+    supportsSystemPip: Boolean,
+    onEnterSystemPip: () -> Unit,
 ) {
     val session by sessionViewModel.sessionState.collectAsStateWithLifecycle()
     val callState by sessionViewModel.callState.collectAsStateWithLifecycle()
@@ -88,7 +165,13 @@ private fun MyWorldRoot(
         is AppSessionState.Linked -> {
             RequestNotificationPermissionOnce()
             Box(modifier = Modifier.fillMaxSize()) {
-                MyWorldShell(sessionViewModel = sessionViewModel)
+                if (callState.displayMode != CallDisplayMode.SYSTEM_PIP || callState.phase == CallPhase.IDLE) {
+                    MyWorldShell(
+                        sessionViewModel = sessionViewModel,
+                        supportsSystemPip = supportsSystemPip,
+                        onEnterSystemPip = onEnterSystemPip,
+                    )
+                }
                 if (callState.phase != CallPhase.IDLE) {
                     ActiveCallOverlay(
                         callState = callState,
@@ -101,6 +184,14 @@ private fun MyWorldRoot(
                         onToggleSpeaker = sessionViewModel.callController::toggleSpeaker,
                         onToggleCamera = sessionViewModel.callController::toggleCamera,
                         onSwitchCamera = sessionViewModel.callController::switchCamera,
+                        onMinimizeToFloating = {
+                            sessionViewModel.callController.setDisplayMode(CallDisplayMode.IN_APP_FLOATING)
+                        },
+                        onExpandFromFloating = {
+                            sessionViewModel.callController.setDisplayMode(CallDisplayMode.FULL_SCREEN)
+                        },
+                        onEnterSystemPip = onEnterSystemPip,
+                        supportsSystemPip = supportsSystemPip,
                     )
                 }
             }
@@ -146,27 +237,33 @@ private enum class TopDestination(
 @Composable
 private fun MyWorldShell(
     sessionViewModel: SessionViewModel,
+    supportsSystemPip: Boolean,
+    onEnterSystemPip: () -> Unit,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val context = LocalContext.current
+    val callState by sessionViewModel.callState.collectAsStateWithLifecycle()
 
-    var pendingCallType by remember { mutableStateOf<CallType?>(null) }
+    var pendingCallRequest by remember { mutableStateOf<Pair<CallType, CallDisplayMode>?>(null) }
     val callPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
         onResult = { results ->
-            val target = pendingCallType ?: CallType.AUDIO
-            pendingCallType = null
+            val pending = pendingCallRequest ?: return@rememberLauncherForActivityResult
+            pendingCallRequest = null
             val hasAudio = results[Manifest.permission.RECORD_AUDIO] == true ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             if (hasAudio) {
-                sessionViewModel.callController.startOutgoingCall(target)
+                sessionViewModel.callController.startOutgoingCall(pending.first, pending.second)
             }
         },
     )
 
-    fun launchCallWithPermissions(callType: CallType) {
+    fun launchCallWithPermissions(
+        callType: CallType,
+        displayMode: CallDisplayMode = CallDisplayMode.FULL_SCREEN,
+    ) {
         val needed = buildList {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 add(Manifest.permission.RECORD_AUDIO)
@@ -178,9 +275,9 @@ private fun MyWorldShell(
             }
         }
         if (needed.isEmpty()) {
-            sessionViewModel.callController.startOutgoingCall(callType)
+            sessionViewModel.callController.startOutgoingCall(callType, displayMode)
         } else {
-            pendingCallType = callType
+            pendingCallRequest = callType to displayMode
             callPermLauncher.launch(needed.toTypedArray())
         }
     }
@@ -232,7 +329,30 @@ private fun MyWorldShell(
                     onStartVideoCall = { launchCallWithPermissions(CallType.VIDEO) },
                 )
             }
-            composable(TopDestination.GAMES.route) { GamesRoute() }
+            composable(TopDestination.GAMES.route) {
+                GamesRoute(
+                    callState = callState,
+                    supportsSystemPip = supportsSystemPip,
+                    onStartGameAudioCall = {
+                        launchCallWithPermissions(CallType.AUDIO, CallDisplayMode.IN_APP_FLOATING)
+                    },
+                    onStartGameVideoCall = {
+                        launchCallWithPermissions(CallType.VIDEO, CallDisplayMode.IN_APP_FLOATING)
+                    },
+                    onToggleMuteCall = sessionViewModel.callController::toggleMute,
+                    onToggleSpeakerCall = sessionViewModel.callController::toggleSpeaker,
+                    onToggleFloatingCall = {
+                        val next = if (callState.displayMode == CallDisplayMode.IN_APP_FLOATING) {
+                            CallDisplayMode.FULL_SCREEN
+                        } else {
+                            CallDisplayMode.IN_APP_FLOATING
+                        }
+                        sessionViewModel.callController.setDisplayMode(next)
+                    },
+                    onEnterSystemPip = onEnterSystemPip,
+                    onEndCall = sessionViewModel.callController::endActiveCall,
+                )
+            }
             composable(TopDestination.TOGETHER.route) {
                 TogetherRoute(
                     onStartAudioCall = { launchCallWithPermissions(CallType.AUDIO) },

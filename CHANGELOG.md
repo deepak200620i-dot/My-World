@@ -1,5 +1,13 @@
 # Changelog — My World
 
+## [0.9.0-m8] - 2026-12-08
+### Added
+- `:core:model` `CallDisplayMode` (`FULL_SCREEN`, `IN_APP_FLOATING`, `SYSTEM_PIP`) & `CallPipPolicy` (`CallPipPolicyTest`).
+- `WebRtcCallController`: display-mode switching, safe video sink swapping, low-memory (`onTrimMemory`) & camera-error graceful audio-only fallback.
+- `:feature:calling`: draggable `InAppFloatingCallBubble`, fullscreen `Float / Play Games` minimize control, and `SystemPipCallContent`.
+- `:feature:games` `InGameCommunicationBar` for continuous Voice & Video calling during live board games without dropping across tab transitions.
+- `:app` `AndroidManifest.xml` `supportsPictureInPicture="true"` + `configChanges` and `MainActivity` PiP lifecycle (`onUserLeaveHint`, `onPictureInPictureModeChanged`, `onTrimMemory`).
+
 ## [0.8.0-m7] - 2026-12-08
 ### Added
 - Backend `games` module (`ChessEngine`, `CheckersEngine`, `SnakesLaddersEngine`, `LudoEngine`, `GameService`, `GameController`, `GameWebSocketController`, `NotificationService.notifyGameTurn`, Flyway `V8`) with pessimistic row locking, `expectedStateVersion` conflict guards, `moveIdempotencyKey` deduplication, server-rolled dice, and `GAME_STATE_UPDATED` STOMP broadcasts.

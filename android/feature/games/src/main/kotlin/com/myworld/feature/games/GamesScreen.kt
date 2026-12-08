@@ -45,7 +45,10 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.myworld.core.designsystem.components.StatePlaceholder
+import com.myworld.core.model.ActiveCallState
 import com.myworld.core.model.AppSessionState
+import com.myworld.core.model.CallDisplayMode
+import com.myworld.core.model.CallPhase
 import com.myworld.core.model.GameBoardSnapshot
 import com.myworld.core.model.GameSession
 import com.myworld.core.model.GameType
@@ -53,6 +56,15 @@ import com.myworld.core.model.GameType
 @Composable
 fun GamesRoute(
     modifier: Modifier = Modifier,
+    callState: ActiveCallState = ActiveCallState(),
+    supportsSystemPip: Boolean = false,
+    onStartGameAudioCall: () -> Unit = {},
+    onStartGameVideoCall: () -> Unit = {},
+    onToggleMuteCall: () -> Unit = {},
+    onToggleSpeakerCall: () -> Unit = {},
+    onToggleFloatingCall: () -> Unit = {},
+    onEnterSystemPip: () -> Unit = {},
+    onEndCall: () -> Unit = {},
     viewModel: GamesViewModel = hiltViewModel(),
 ) {
     val session by viewModel.sessionState.collectAsStateWithLifecycle()
@@ -75,6 +87,8 @@ fun GamesRoute(
             session = activeSession,
             myUserId = linked.user.id,
             uiState = uiState,
+            callState = callState,
+            supportsSystemPip = supportsSystemPip,
             onRefresh = viewModel::refreshAll,
             onBack = viewModel::closeSession,
             onSquareTap = { sq -> viewModel.onSquareTapped(activeSession, sq) },
@@ -83,6 +97,13 @@ fun GamesRoute(
             onRequestForfeit = viewModel::requestForfeitConfirmation,
             onDismissForfeit = viewModel::dismissForfeitConfirmation,
             onConfirmForfeit = { viewModel.confirmForfeit(activeSession) },
+            onStartGameAudioCall = onStartGameAudioCall,
+            onStartGameVideoCall = onStartGameVideoCall,
+            onToggleMuteCall = onToggleMuteCall,
+            onToggleSpeakerCall = onToggleSpeakerCall,
+            onToggleFloatingCall = onToggleFloatingCall,
+            onEnterSystemPip = onEnterSystemPip,
+            onEndCall = onEndCall,
             modifier = modifier,
         )
         return
@@ -258,6 +279,8 @@ private fun ActiveGameMatchScreen(
     session: GameSession,
     myUserId: String,
     uiState: GamesUiState,
+    callState: ActiveCallState,
+    supportsSystemPip: Boolean,
     onRefresh: () -> Unit,
     onBack: () -> Unit,
     onSquareTap: (String) -> Unit,
@@ -266,6 +289,13 @@ private fun ActiveGameMatchScreen(
     onRequestForfeit: () -> Unit,
     onDismissForfeit: () -> Unit,
     onConfirmForfeit: () -> Unit,
+    onStartGameAudioCall: () -> Unit,
+    onStartGameVideoCall: () -> Unit,
+    onToggleMuteCall: () -> Unit,
+    onToggleSpeakerCall: () -> Unit,
+    onToggleFloatingCall: () -> Unit,
+    onEnterSystemPip: () -> Unit,
+    onEndCall: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val mySeat = GameViewHelper.seatForUser(session, myUserId)
@@ -329,6 +359,18 @@ private fun ActiveGameMatchScreen(
         uiState.errorMessage?.let { err ->
             Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
+
+        InGameCommunicationBar(
+            callState = callState,
+            supportsSystemPip = supportsSystemPip,
+            onStartAudioCall = onStartGameAudioCall,
+            onStartVideoCall = onStartGameVideoCall,
+            onToggleMute = onToggleMuteCall,
+            onToggleSpeaker = onToggleSpeakerCall,
+            onToggleFloating = onToggleFloatingCall,
+            onEnterSystemPip = onEnterSystemPip,
+            onEndCall = onEndCall,
+        )
 
         when (val board = session.board) {
             is GameBoardSnapshot.Chess -> ChessBoardView(
@@ -762,5 +804,77 @@ object GameViewHelper {
         step < 0 -> "Yard"
         step == 56 -> "Home!"
         else -> "Step $step"
+    }
+}
+
+@Composable
+private fun InGameCommunicationBar(
+    callState: ActiveCallState,
+    supportsSystemPip: Boolean,
+    onStartAudioCall: () -> Unit,
+    onStartVideoCall: () -> Unit,
+    onToggleMute: () -> Unit,
+    onToggleSpeaker: () -> Unit,
+    onToggleFloating: () -> Unit,
+    onEnterSystemPip: () -> Unit,
+    onEndCall: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (callState.phase == CallPhase.IDLE) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "In-Game Voice & Video",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = onStartAudioCall) { Text("Voice Call") }
+                        Button(onClick = onStartVideoCall) { Text("Video") }
+                    }
+                }
+            } else {
+                Text(
+                    text = buildString {
+                        append("Call: ${callState.phase.name}")
+                        if (callState.isAudioOnlyFallback) append(" (Voice fallback)")
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OutlinedButton(onClick = onToggleMute, modifier = Modifier.weight(1f)) {
+                        Text(if (callState.isMuted) "Unmute" else "Mute")
+                    }
+                    OutlinedButton(onClick = onToggleSpeaker, modifier = Modifier.weight(1f)) {
+                        Text(if (callState.isSpeakerOn) "Spkr" else "Ear")
+                    }
+                    OutlinedButton(onClick = onToggleFloating, modifier = Modifier.weight(1f)) {
+                        Text(if (callState.displayMode == CallDisplayMode.IN_APP_FLOATING) "Full" else "Float")
+                    }
+                    if (supportsSystemPip && (callState.isVideoEnabled || callState.hasRemoteVideoTrack) && !callState.isAudioOnlyFallback) {
+                        OutlinedButton(onClick = onEnterSystemPip) { Text("PiP") }
+                    }
+                    TextButton(onClick = onEndCall) {
+                        Text("End", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
     }
 }

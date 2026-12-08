@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import com.myworld.core.common.DispatcherProvider
 import com.myworld.core.model.ActiveCallState
 import com.myworld.core.model.AppSessionState
+import com.myworld.core.model.CallDisplayMode
 import com.myworld.core.model.CallPhase
 import com.myworld.core.model.CallSession
 import com.myworld.core.model.CallType
@@ -116,13 +117,52 @@ class WebRtcCallController @Inject constructor(
     }
 
     fun attachVideoSinks(local: VideoSink?, remote: VideoSink?) {
+        localSink?.let { prev -> localVideoTrack?.removeSink(prev) }
+        remoteSink?.let { prev -> remoteVideoTrack?.removeSink(prev) }
         localSink = local
         remoteSink = remote
         local?.let { localVideoTrack?.addSink(it) }
         remote?.let { remoteVideoTrack?.addSink(it) }
     }
 
-    fun startOutgoingCall(callType: CallType) {
+    fun setDisplayMode(mode: CallDisplayMode) {
+        if (_callState.value.phase == CallPhase.IDLE) return
+        _callState.update { it.copy(displayMode = mode) }
+    }
+
+    fun downgradeToAudioOnly(reason: String = "Switched to voice-only mode") {
+        val current = _callState.value
+        if (current.phase == CallPhase.IDLE) return
+        localVideoTrack?.setEnabled(false)
+        runCatching { videoCapturer?.stopCapture() }
+        val nextMode = if (current.displayMode == CallDisplayMode.SYSTEM_PIP && !current.hasRemoteVideoTrack) {
+            CallDisplayMode.IN_APP_FLOATING
+        } else {
+            current.displayMode
+        }
+        _callState.update {
+            it.copy(
+                isVideoEnabled = false,
+                isAudioOnlyFallback = true,
+                displayMode = nextMode,
+                fallbackBanner = reason,
+            )
+        }
+    }
+
+    fun onMemoryPressure(level: Int) {
+        val current = _callState.value
+        if (current.phase == CallPhase.IDLE || !current.isVideoEnabled) return
+        // ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW (10)
+        if (level >= 10) {
+            downgradeToAudioOnly("Low memory detected — continuing voice call smoothly")
+        }
+    }
+
+    fun startOutgoingCall(
+        callType: CallType,
+        initialDisplayMode: CallDisplayMode = CallDisplayMode.FULL_SCREEN,
+    ) {
         val linked = sessionRepository.state.value as? AppSessionState.Linked ?: return
         if (_callState.value.phase != CallPhase.IDLE) return
 
@@ -137,6 +177,7 @@ class WebRtcCallController @Inject constructor(
                 partnerName = partnerName,
                 isVideoEnabled = callType == CallType.VIDEO,
                 isSpeakerOn = callType == CallType.VIDEO,
+                displayMode = initialDisplayMode,
             )
             runCatching { api.startCall(linked.couple.id, callType.name) }
                 .onSuccess { resp ->
@@ -240,11 +281,24 @@ class WebRtcCallController @Inject constructor(
             _callState.update { it.copy(isAudioOnlyFallback = true, errorMessage = "Camera permission required for video") }
             return
         }
-        localVideoTrack?.setEnabled(next)
-        if (next && videoCapturer == null && peerConnection != null) {
-            startCameraCapture(peerConnection!!)
+        if (next) {
+            if (videoCapturer != null) {
+                runCatching { videoCapturer?.startCapture(640, 480, 24) }
+            } else if (peerConnection != null) {
+                startCameraCapture(peerConnection!!)
+            }
+            localVideoTrack?.setEnabled(true)
+        } else {
+            localVideoTrack?.setEnabled(false)
+            runCatching { videoCapturer?.stopCapture() }
         }
-        _callState.update { it.copy(isVideoEnabled = next, isAudioOnlyFallback = !next) }
+        _callState.update {
+            it.copy(
+                isVideoEnabled = next,
+                isAudioOnlyFallback = !next,
+                fallbackBanner = if (!next) "Camera paused — audio continues" else null,
+            )
+        }
     }
 
     fun switchCamera() {
@@ -373,6 +427,7 @@ class WebRtcCallController @Inject constructor(
                     val track = receiver?.track() as? VideoTrack ?: return
                     remoteVideoTrack = track
                     remoteSink?.let { track.addSink(it) }
+                    _callState.update { it.copy(hasRemoteVideoTrack = true) }
                 }
 
                 override fun onSignalingChange(p0: PeerConnection.SignalingState?) = Unit
@@ -414,21 +469,29 @@ class WebRtcCallController @Inject constructor(
             _callState.update { it.copy(isVideoEnabled = false, isAudioOnlyFallback = true) }
             return
         }
-        val capturer = enumerator.createCapturer(deviceName, null) ?: return
-        val helper = SurfaceTextureHelper.create("MyWorldCaptureThread", getEglContext())
-        val vSrc = f.createVideoSource(capturer.isScreencast)
-        capturer.initialize(helper, context, vSrc.capturerObserver)
-        // Capped resolution/fps to stay smooth on low-RAM/low-CPU devices and reduce TURN bandwidth.
-        capturer.startCapture(640, 480, 24)
+        val capturer = enumerator.createCapturer(deviceName, null)
+        if (capturer == null) {
+            downgradeToAudioOnly("Camera unavailable — switched to audio-only")
+            return
+        }
+        runCatching {
+            val helper = SurfaceTextureHelper.create("MyWorldCaptureThread", getEglContext())
+            val vSrc = f.createVideoSource(capturer.isScreencast)
+            capturer.initialize(helper, context, vSrc.capturerObserver)
+            // Capped resolution/fps to stay smooth on low-RAM/low-CPU devices and reduce TURN bandwidth.
+            capturer.startCapture(640, 480, 24)
 
-        val vTrack = f.createVideoTrack("myworld-video", vSrc)
-        localSink?.let { vTrack.addSink(it) }
-        pc.addTrack(vTrack, listOf("myworld-stream"))
+            val vTrack = f.createVideoTrack("myworld-video", vSrc)
+            localSink?.let { vTrack.addSink(it) }
+            pc.addTrack(vTrack, listOf("myworld-stream"))
 
-        videoCapturer = capturer
-        surfaceTextureHelper = helper
-        videoSource = vSrc
-        localVideoTrack = vTrack
+            videoCapturer = capturer
+            surfaceTextureHelper = helper
+            videoSource = vSrc
+            localVideoTrack = vTrack
+        }.onFailure {
+            downgradeToAudioOnly("Camera could not start — continuing voice call")
+        }
     }
 
     private fun createAndSendOffer(iceRestart: Boolean = false) {
