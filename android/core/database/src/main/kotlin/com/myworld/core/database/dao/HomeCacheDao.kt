@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import com.myworld.core.database.entity.CachedCalendarEventEntity
 import com.myworld.core.database.entity.CachedCoupleEntity
+import com.myworld.core.database.entity.CachedGameSessionEntity
 import com.myworld.core.database.entity.CachedMoodEntity
 import com.myworld.core.database.entity.CachedVirtualDateEntity
 import kotlinx.coroutines.flow.Flow
@@ -66,5 +67,23 @@ interface HomeCacheDao {
     suspend fun replaceVirtualDates(coupleId: String, dates: List<CachedVirtualDateEntity>) {
         clearVirtualDatesForCouple(coupleId)
         if (dates.isNotEmpty()) insertVirtualDates(dates)
+    }
+
+    @Query("SELECT * FROM cached_game_sessions WHERE coupleId = :coupleId ORDER BY updatedAtEpochMs DESC")
+    fun observeGameSessions(coupleId: String): Flow<List<CachedGameSessionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGameSession(session: CachedGameSessionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGameSessions(sessions: List<CachedGameSessionEntity>)
+
+    @Query("DELETE FROM cached_game_sessions WHERE coupleId = :coupleId")
+    suspend fun clearGameSessionsForCouple(coupleId: String)
+
+    @Transaction
+    suspend fun replaceGameSessions(coupleId: String, sessions: List<CachedGameSessionEntity>) {
+        clearGameSessionsForCouple(coupleId)
+        if (sessions.isNotEmpty()) insertGameSessions(sessions)
     }
 }

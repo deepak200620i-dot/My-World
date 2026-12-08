@@ -41,3 +41,14 @@ data class CachedVirtualDateEntity(
     val payloadJson: String,
     val scheduledAtEpochMs: Long,
 )
+
+@Entity(tableName = "cached_game_sessions")
+data class CachedGameSessionEntity(
+    @PrimaryKey
+    val id: String,
+    val coupleId: String,
+    val gameType: String,
+    val stateVersion: Long,
+    val payloadJson: String,
+    val updatedAtEpochMs: Long,
+)

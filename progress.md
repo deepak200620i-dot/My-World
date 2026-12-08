@@ -6,18 +6,18 @@
 
 ---
 
-## Current Milestone: M6 — Love Calendar & Virtual Dates (COMPLETE — Awaiting Owner Sign-Off for M7)
+## Current Milestone: M7 — Multiplayer Games: Ludo, Chess, Snakes & Ladders, Checkers (COMPLETE — Awaiting Owner Sign-Off for M8)
 
 | Step | Description | Status | Notes |
 | :--- | :--- | :---: | :--- |
-| M6.1 | Plan M6 Love Calendar & Virtual Dates and add Flyway `V7` schema extensions | Done | Added `V7__m6_calendar_and_virtual_dates.sql` |
-| M6.2 | Implement backend `calendar/` (`CalendarService`, `VirtualDateService`, `CalendarAndDatesController`) & STOMP broadcasts | Done | `CalendarAndDatesEntities.kt`, `CalendarService.kt`, `VirtualDateService.kt`, `CalendarAndDatesController.kt`, `NotificationService.notifyCalendarUpdate` |
-| M6.3 | Write & run backend M6 unit tests (`CalendarServiceTest`, `VirtualDateServiceTest`) | Done | 42/42 backend tests passing (`CalendarServiceTest` 3, `VirtualDateServiceTest` 2) |
-| M6.4 | Implement Android `:core:model`, Room v5 (`MIGRATION_4_5`), `:core:network` `TogetherRepository`, & `:core:notifications` reminders | Done | `TogetherModels.kt`, `MyWorldDatabase` v5, `TogetherRepository.kt`, `CalendarReminderScheduler.kt` |
-| M6.5 | Build `:feature:together` (Love Calendar + Virtual Dates + interactive activities), `:feature:home` upcoming card, & `:app` wiring | Done | `TogetherViewModel.kt`, `TogetherScreen.kt`, `UpcomingTogetherCard`, `SessionViewModel` & `MainActivity` |
-| M6.6 | Write & run Android M6 unit tests, build debug APK, and update living docs | Done | `:app:assembleDebug` passed (`115,440,177` bytes); Android unit tests `11/11` passed |
+| M7.1 | Plan M7 server-authoritative games & add Flyway `V8` migration | Done | Added `V8__m7_games_extensions.sql` |
+| M7.2 | Implement backend pure engines (`ChessEngine`, `CheckersEngine`, `SnakesLaddersEngine`, `LudoEngine`) & engine unit tests | Done | `ChessEngine.kt`, `CheckersEngine.kt`, `SnakesLaddersEngine.kt`, `LudoEngine.kt`, `GameEnginesTest.kt` |
+| M7.3 | Implement backend `GameService`, `GameController`, STOMP move relay, `GAMES` FCM & `GameServiceTest` | Done | `GameService.kt`, `GameController.kt`, `NotificationService.notifyGameTurn` (`47/47` backend tests passing) |
+| M7.4 | Implement Android `:core:model` game models, Room v6 (`MIGRATION_5_6`), `:core:network` `GameRepository` & WS `GameStateUpdated` | Done | `GameModels.kt`, `MyWorldDatabase` v6, `GameRepository.kt`, `MyWorldFirebaseMessagingService` |
+| M7.5 | Build `:feature:games` lobby + Ludo, Chess, Snakes & Ladders, Checkers interactive boards & reconnect sync | Done | `GamesViewModel.kt`, `GamesScreen.kt`, `SessionViewModel` |
+| M7.6 | Write & run Android M7 unit tests, build debug APK, and update living docs | Done | `:app:assembleDebug` passed (`115,517,309` bytes); Android unit tests `14/14` passed |
 
-Previous Milestone M5 Steps (Done): M5.1–M5.6 (`TurnCredentialService`, `CallService`, `CallController`, `V6`, `:feature:calling`, `ActiveCallOverlay`, `37/37` backend, `9/9` Android, `114,556,734` byte APK).
+Previous Milestone M6 Steps (Done): M6.1–M6.6 (`V7`, `CalendarService`, `VirtualDateService`, `:feature:together`, `UpcomingTogetherCard`, `42/42` backend, `11/11` Android, `115,440,177` byte APK).
 
 ---
 
@@ -30,6 +30,6 @@ Previous Milestone M5 Steps (Done): M5.1–M5.6 (`TurnCredentialService`, `CallS
 - [x] **M4:** Media & Expressions (200 MB Multipart Uploads, Voice Notes, Video/Files, Curated Stickers + Licensed GIFs)
 - [x] **M5:** Voice & Video Calling (WebRTC, Signaling, TURN, Foreground Service + `CallStyle`, Handover)
 - [x] **M6:** Love Calendar & Virtual Dates (Recurring Milestones, All-Day TZ Safety, Reminders, Virtual Date Planner/Activities)
-- [ ] **M7:** Multiplayer Games (Ludo, Chess, Snakes & Ladders, Checkers — Server-Authoritative & Reconnectable)
+- [x] **M7:** Multiplayer Games (Ludo, Chess, Snakes & Ladders, Checkers — Server-Authoritative & Reconnectable)
 - [ ] **M8:** In-Game Communication (Continuous Voice + Optional PiP/Floating Camera with Graceful Fallback)
 - [ ] **M9:** Hardening & Launch (Low-End Device Profiling, Security Audit, Load Tests, Play Store `targetSdk 36` Readiness)

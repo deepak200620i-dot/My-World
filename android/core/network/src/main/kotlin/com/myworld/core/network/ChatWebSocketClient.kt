@@ -62,6 +62,7 @@ sealed interface CoupleRealtimeEvent {
     data object MoodUpdated : CoupleRealtimeEvent
     data object CalendarChanged : CoupleRealtimeEvent
     data object VirtualDateChanged : CoupleRealtimeEvent
+    data class GameStateUpdated(val session: GameSessionDto) : CoupleRealtimeEvent
 }
 
 @Serializable
@@ -286,6 +287,9 @@ class ChatWebSocketClient @Inject constructor(
             "MOOD_UPDATED", "MOOD_CLEARED" -> CoupleRealtimeEvent.MoodUpdated
             "CALENDAR_CHANGED" -> CoupleRealtimeEvent.CalendarChanged
             "VIRTUAL_DATE_CHANGED" -> CoupleRealtimeEvent.VirtualDateChanged
+            "GAME_STATE_UPDATED" -> runCatching {
+                CoupleRealtimeEvent.GameStateUpdated(json.decodeFromJsonElement<GameSessionDto>(env.payload))
+            }.getOrNull()
             else -> null
         }
         if (event != null) {

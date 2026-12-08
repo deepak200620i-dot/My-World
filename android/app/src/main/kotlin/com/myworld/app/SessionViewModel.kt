@@ -12,6 +12,7 @@ import com.myworld.core.model.CallType
 import com.myworld.core.network.ChatRepository
 import com.myworld.core.network.ChatWebSocketClient
 import com.myworld.core.network.CoupleRealtimeEvent
+import com.myworld.core.network.GameRepository
 import com.myworld.core.network.MoodRepository
 import com.myworld.core.network.MyWorldApiClient
 import com.myworld.core.network.SessionRepository
@@ -30,6 +31,7 @@ class SessionViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
     private val moodRepository: MoodRepository,
     private val togetherRepository: TogetherRepository,
+    private val gameRepository: GameRepository,
     private val apiClient: MyWorldApiClient,
     private val webSocketClient: ChatWebSocketClient,
     private val notificationDiagnostics: NotificationDiagnostics,
@@ -83,6 +85,8 @@ class SessionViewModel @Inject constructor(
                     CoupleRealtimeEvent.CalendarChanged,
                     CoupleRealtimeEvent.VirtualDateChanged,
                     -> runCatching { togetherRepository.refreshAll(linked.couple.id) }
+                    is CoupleRealtimeEvent.GameStateUpdated ->
+                        runCatching { gameRepository.onRealtimeSessionUpdated(event.session) }
                     is CoupleRealtimeEvent.TypingState,
                     is CoupleRealtimeEvent.CallSignal,
                     -> Unit

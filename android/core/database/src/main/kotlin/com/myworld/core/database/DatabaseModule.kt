@@ -28,6 +28,7 @@ object DatabaseModule {
                 MyWorldDatabase.MIGRATION_2_3,
                 MyWorldDatabase.MIGRATION_3_4,
                 MyWorldDatabase.MIGRATION_4_5,
+                MyWorldDatabase.MIGRATION_5_6,
             )
             .build()
     }

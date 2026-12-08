@@ -60,5 +60,8 @@ All endpoints require `Authorization: Bearer <access_jwt>` unless marked `[Publi
 - `GET /api/v1/couples/{coupleId}/calls/active` — Returns active/ringing call session + ICE servers (`204` if none).
 - `POST /api/v1/couples/{coupleId}/calls/{callId}/answer` | `reject` | `end` — Call state transitions (`RINGING -> ACTIVE / REJECTED / MISSED / ENDED`).
 - `POST /api/v1/couples/{coupleId}/calls/{callId}/signal` — Relays `OFFER`, `ANSWER`, `ICE`, `MEDIA_STATE` (fallback when STOMP WS is reconnecting).
-- `POST /api/v1/couples/{coupleId}/games` | `POST /api/v1/couples/{coupleId}/games/{sessionId}/moves` | `GET /api/v1/couples/{coupleId}/games/{sessionId}`
+- `GET/POST /api/v1/couples/{coupleId}/games` *(M7 — Implemented)* — Lists or starts a server-authoritative game session (`LUDO`, `CHESS`, `SNAKES_AND_LADDERS`, `CHECKERS`).
+- `GET /api/v1/couples/{coupleId}/games/{sessionId}` *(M7 — Implemented)* — Returns authoritative board snapshot & recent move history (used on reconnect/process-death recovery).
+- `POST /api/v1/couples/{coupleId}/games/{sessionId}/moves` *(M7 — Implemented)* — Validates turn ownership, `expectedStateVersion` (`409 VERSION_CONFLICT`), `moveIdempotencyKey` deduplication, and full rule legality before persisting & broadcasting `GAME_STATE_UPDATED`.
+- `POST /api/v1/couples/{coupleId}/games/{sessionId}/forfeit` *(M7 — Implemented)* — Forfeits active match and awards win to partner.
 - `PUT /api/v1/devices/fcm-token` | `PUT /api/v1/notifications/preferences`

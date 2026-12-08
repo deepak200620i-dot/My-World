@@ -8,6 +8,7 @@ import com.myworld.core.database.dao.HomeCacheDao
 import com.myworld.core.database.dao.MessageDao
 import com.myworld.core.database.entity.CachedCalendarEventEntity
 import com.myworld.core.database.entity.CachedCoupleEntity
+import com.myworld.core.database.entity.CachedGameSessionEntity
 import com.myworld.core.database.entity.CachedMoodEntity
 import com.myworld.core.database.entity.CachedVirtualDateEntity
 import com.myworld.core.database.entity.LocalMessageEntity
@@ -21,8 +22,9 @@ import com.myworld.core.database.entity.SyncCursorEntity
         CachedMoodEntity::class,
         CachedCalendarEventEntity::class,
         CachedVirtualDateEntity::class,
+        CachedGameSessionEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class MyWorldDatabase : RoomDatabase() {
@@ -99,6 +101,24 @@ abstract class MyWorldDatabase : RoomDatabase() {
                         `coupleId` TEXT NOT NULL,
                         `payloadJson` TEXT NOT NULL,
                         `scheduledAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_game_sessions` (
+                        `id` TEXT NOT NULL,
+                        `coupleId` TEXT NOT NULL,
+                        `gameType` TEXT NOT NULL,
+                        `stateVersion` INTEGER NOT NULL,
+                        `payloadJson` TEXT NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
                         PRIMARY KEY(`id`)
                     )
                     """.trimIndent(),

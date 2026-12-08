@@ -28,11 +28,11 @@ All migrations are managed via **Flyway** (`backend/src/main/resources/db/migrat
    - `message_id UUID FK`, `user_id UUID FK`, `hidden_at TIMESTAMPTZ NOT NULL`, `PRIMARY KEY (message_id, user_id)` (supports delete-for-self cleanly without mutating partner's view).
 10. **`media_objects`**
     - `id UUID PK`, `couple_id UUID FK`, `owner_id UUID FK`, `object_key VARCHAR(512) UNIQUE NOT NULL`, `thumbnail_key VARCHAR(512)`, `mime_type VARCHAR(128) NOT NULL`, `size_bytes BIGINT NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 209715200)`, `checksum_sha256 VARCHAR(64)`, `upload_status VARCHAR(24) NOT NULL`, `scan_status VARCHAR(24) NOT NULL`, `created_at TIMESTAMPTZ NOT NULL`, `deleted_at TIMESTAMPTZ`.
-11. **`mood_statuses`**, **`calendar_events`** (extended in `V7` with `updated_by`, date indexes; enforces `all_day BOOLEAN`, `local_date DATE`, `start_at TIMESTAMPTZ`, `recurrence_rule`, `version`), **`virtual_dates`** (extended in `V7` with `updated_by`, `completed_at`, `checklist_json TEXT`, `version`), **`game_sessions`**, **`game_moves`**, **`device_tokens`**, **`user_notification_preferences`**, **`shared_asset_favorites`**.
+11. **`mood_statuses`**, **`calendar_events`** (extended in `V7` with `updated_by`, date indexes; enforces `all_day BOOLEAN`, `local_date DATE`, `start_at TIMESTAMPTZ`, `recurrence_rule`, `version`), **`virtual_dates`** (extended in `V7` with `updated_by`, `completed_at`, `checklist_json TEXT`, `version`), **`game_sessions`** (extended in `V8` with `player_one_id`, `player_two_id`, `move_count`, `ended_reason`, `finished_at`, `board_state_json TEXT`), **`game_moves`** (extended in `V8` with `move_payload_json TEXT` + unique `(session_id, player_id, move_idempotency_key)`), **`device_tokens`**, **`user_notification_preferences`**, **`shared_asset_favorites`**.
 
 ---
 
-## 2. Android Room Local Schema (v5 — `MIGRATION_4_5`)
+## 2. Android Room Local Schema (v6 — `MIGRATION_5_6`)
 
 - `local_messages`: `clientMessageId` (PK), `serverMessageId` (unique nullable), `coupleId`, `senderId`, `serverSequence` (nullable), `messageType`, `body`, `localMediaUri`, `mediaObjectId`, `mimeType`, `fileName`, `sizeBytes`, `durationMs`, `uploadProgress`, `stickerId`, `replyToMessageId`, `replyPreviewBody`, `hiddenLocally`, `syncState`, `retryCount`, `nextRetryAtEpochMs`, `createdAtEpochMs`, `deliveredAtEpochMs`, `readAtEpochMs`, `deletedForEveryoneAtEpochMs`.
 - `sync_cursors`: `(coupleId, streamName)` PK -> `lastSequence`, `updatedAtEpochMs`.
@@ -40,3 +40,4 @@ All migrations are managed via **Flyway** (`backend/src/main/resources/db/migrat
 - `cached_moods`: `(coupleId, userId)` PK, `moodCode`, `optionalText`, `expiresAtIso`, `updatedAtIso`.
 - `cached_calendar_events`: `id` PK, `coupleId`, `payloadJson`, `updatedAtEpochMs` (offline-first Love Calendar cache).
 - `cached_virtual_dates`: `id` PK, `coupleId`, `payloadJson`, `scheduledAtEpochMs` (offline-first Virtual Dates & Date Log cache).
+- `cached_game_sessions`: `id` PK, `coupleId`, `gameType`, `stateVersion`, `payloadJson`, `updatedAtEpochMs` (offline-first multiplayer game cache & reconnect recovery).

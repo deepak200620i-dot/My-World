@@ -66,9 +66,11 @@ class MyWorldFirebaseMessagingService : FirebaseMessagingService() {
 
         val isCallRing = eventType == "CALL_RING"
         val isCalendarWake = eventType == "CALENDAR_WAKE"
+        val isGameTurn = eventType == "GAME_TURN"
         val channelId = when {
             isCallRing -> MyWorldNotificationChannels.CALLS
             isCalendarWake -> MyWorldNotificationChannels.CALENDAR
+            isGameTurn -> MyWorldNotificationChannels.GAMES
             else -> MyWorldNotificationChannels.MESSAGES
         }
         val title = message.notification?.title
@@ -82,6 +84,7 @@ class MyWorldFirebaseMessagingService : FirebaseMessagingService() {
                 when {
                     isCallRing -> "call"
                     isCalendarWake -> "together"
+                    isGameTurn -> "games"
                     else -> "chat"
                 },
             )

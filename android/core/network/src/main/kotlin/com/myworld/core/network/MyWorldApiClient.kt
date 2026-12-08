@@ -331,6 +331,24 @@ class MyWorldApiClient @Inject constructor(
     suspend fun getVirtualDateActivityBank(): List<ActivityDeckDto> =
         get("/api/v1/virtual-dates/activity-bank")
 
+    suspend fun listGameSessions(coupleId: String): List<GameSessionDto> =
+        get("/api/v1/couples/$coupleId/games")
+
+    suspend fun createGameSession(coupleId: String, gameType: String): GameSessionDto =
+        post("/api/v1/couples/$coupleId/games", CreateGameSessionRequestDto(gameType))
+
+    suspend fun getGameSession(coupleId: String, sessionId: String): GameSessionDto =
+        get("/api/v1/couples/$coupleId/games/$sessionId")
+
+    suspend fun submitGameMove(
+        coupleId: String,
+        sessionId: String,
+        request: SubmitGameMoveRequestDto,
+    ): GameSessionDto = post("/api/v1/couples/$coupleId/games/$sessionId/moves", request)
+
+    suspend fun forfeitGameSession(coupleId: String, sessionId: String): GameSessionDto =
+        postEmpty("/api/v1/couples/$coupleId/games/$sessionId/forfeit")
+
     private suspend inline fun <reified Res> get(path: String): Res = withContext(dispatchers.io) {
         executeJson(Request.Builder().url("$baseUrl$path").get().build())
     }

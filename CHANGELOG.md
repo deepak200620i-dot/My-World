@@ -1,5 +1,10 @@
 # Changelog — My World
 
+## [0.8.0-m7] - 2026-12-08
+### Added
+- Backend `games` module (`ChessEngine`, `CheckersEngine`, `SnakesLaddersEngine`, `LudoEngine`, `GameService`, `GameController`, `GameWebSocketController`, `NotificationService.notifyGameTurn`, Flyway `V8`) with pessimistic row locking, `expectedStateVersion` conflict guards, `moveIdempotencyKey` deduplication, server-rolled dice, and `GAME_STATE_UPDATED` STOMP broadcasts.
+- Android `:core:model` (`GameType`, `GameSession`, `GameBoardSnapshot`), Room v6 (`MIGRATION_5_6` `cached_game_sessions`), `:core:network` `GameRepository` + WS `GameStateUpdated`, `:core:notifications` `GAME_TURN` routing, `:feature:games` Lobby + interactive boards for Ludo, Chess, Snakes & Ladders, and Checkers with reconnect sync & forfeit confirmation.
+
 ## [0.7.0-m6] - 2026-12-08
 ### Added
 - Backend `calendar` (`CalendarService`, `VirtualDateService`, `CalendarAndDatesController`, `NotificationService.notifyCalendarUpdate`, Flyway `V7`) with timezone-safe `allDay`/`localDate`, leap-year-safe `ANNUAL`/`MONTHLY` recurrence, `expectedVersion` optimistic concurrency, interactive activity bank, and STOMP `CALENDAR_CHANGED`/`VIRTUAL_DATE_CHANGED` broadcasts.

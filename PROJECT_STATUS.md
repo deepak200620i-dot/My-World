@@ -1,6 +1,6 @@
 # Project Status — My World
 
-**Current Phase:** Milestone 6 Complete — Ready for Owner Review & Milestone 7 Approval  
+**Current Phase:** Milestone 7 Complete — Ready for Owner Review & Milestone 8 Approval  
 **App Package:** `com.myworld.app`  
 **Owner-Confirmed Scope:** Full Blueprint feature set in v1.0, delivered sequentially through M0 -> M9 vertical slices.
 
@@ -15,9 +15,11 @@
 - **Milestone 6 Complete:**
   - Backend `calendar/` (`CalendarService`, `VirtualDateService`, `CalendarAndDatesController`, `NotificationService.notifyCalendarUpdate`, Flyway `V7`, `42/42` backend unit tests passing).
   - Android Love Calendar & Virtual Dates (`:core:model`, Room v5 `MIGRATION_4_5`, `:core:network` `TogetherRepository`, `:core:notifications` `WorkManagerCalendarReminderScheduler` respecting `CALENDAR` category & quiet hours, `:feature:home` `UpcomingTogetherCard`, `:feature:together` interactive activities/sketchpad/checklists/date log & explicit user-confirmed call triggers; `:app:assembleDebug` + `11/11` Android unit tests passing).
+- **Milestone 7 Complete:**
+  - Backend `games/` (`ChessEngine`, `CheckersEngine`, `SnakesLaddersEngine`, `LudoEngine`, `GameService`, `GameController`, `GameWebSocketController`, `NotificationService.notifyGameTurn`, Flyway `V8`, `47/47` backend unit tests passing).
+  - Android `:core:model` (`GameType`, `GameSession`, `GameBoardSnapshot`), Room v6 (`MIGRATION_5_6` `cached_game_sessions`), `:core:network` `GameRepository` & WS `GameStateUpdated`, `:core:notifications` `GAME_TURN` routing, `:feature:games` Lobby + Ludo, Chess, Snakes & Ladders, and Checkers boards with reconnect sync & forfeit confirmation (`14/14` Android unit tests passing + `:app:assembleDebug`).
 
 ## Pending Milestones
-- **M7:** Server-authoritative multiplayer games (Ludo, Chess, Snakes & Ladders, Checkers).
 - **M8:** In-game voice continuity & optional PiP/floating camera view with graceful fallback.
 - **M9:** Hardening, low-end device profiling, security review, Play Store `targetSdk 36` launch prep.
 

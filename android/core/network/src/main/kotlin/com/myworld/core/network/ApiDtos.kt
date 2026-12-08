@@ -11,6 +11,10 @@ import com.myworld.core.model.CoupleSpace
 import com.myworld.core.model.CoupleStatus
 import com.myworld.core.model.CreatedInvite
 import com.myworld.core.model.ExpressionsCatalog
+import com.myworld.core.model.GameBoardSnapshot
+import com.myworld.core.model.GameMoveRecord
+import com.myworld.core.model.GameSession
+import com.myworld.core.model.GameType
 import com.myworld.core.model.GifItem
 import com.myworld.core.model.IceServerConfig
 import com.myworld.core.model.LoveClockDateMode
@@ -617,6 +621,135 @@ data class ActivityDeckDto(
         items = items.map { it.toDomain() },
     )
 }
+
+@Serializable
+data class ChessBoardWireDto(
+    val rows: List<String> = emptyList(),
+    val whiteTurn: Boolean = true,
+    val castlingRights: String = "KQkq",
+    val enPassantSquare: String? = null,
+    val inCheck: Boolean = false,
+    val lastMove: String? = null,
+)
+
+@Serializable
+data class CheckersBoardWireDto(
+    val rows: List<String> = emptyList(),
+    val redTurn: Boolean = true,
+    val forcedFrom: String? = null,
+    val lastMove: String? = null,
+)
+
+@Serializable
+data class SnakesLaddersWireDto(
+    val playerOnePos: Int = 0,
+    val playerTwoPos: Int = 0,
+    val turnSeat: Int = 1,
+    val lastRoll: Int? = null,
+    val lastEvent: String? = null,
+)
+
+@Serializable
+data class LudoWireDto(
+    val p1Tokens: List<Int> = listOf(-1, -1, -1, -1),
+    val p2Tokens: List<Int> = listOf(-1, -1, -1, -1),
+    val turnSeat: Int = 1,
+    val phase: String = "ROLL",
+    val currentRoll: Int? = null,
+    val lastEvent: String? = null,
+)
+
+@Serializable
+data class GameMoveDto(
+    val id: String,
+    val sequence: Long,
+    val playerId: String,
+    val moveIdempotencyKey: String,
+    val summary: String,
+    val createdAt: String,
+) {
+    fun toDomain() = GameMoveRecord(id, sequence, playerId, moveIdempotencyKey, summary, createdAt)
+}
+
+@Serializable
+data class GameSessionDto(
+    val id: String,
+    val coupleId: String,
+    val gameType: String,
+    val status: String,
+    val stateVersion: Long,
+    val currentTurnUserId: String? = null,
+    val playerOneId: String? = null,
+    val playerTwoId: String? = null,
+    val boardStateJson: String,
+    val winnerUserId: String? = null,
+    val moveCount: Int = 0,
+    val endedReason: String? = null,
+    val finishedAt: String? = null,
+    val createdAt: String,
+    val updatedAt: String,
+    val recentMoves: List<GameMoveDto> = emptyList(),
+) {
+    fun toDomain(json: kotlinx.serialization.json.Json): GameSession {
+        val type = runCatching { GameType.valueOf(gameType) }.getOrDefault(GameType.CHESS)
+        val board: GameBoardSnapshot? = runCatching {
+            when (type) {
+                GameType.CHESS -> {
+                    val b = json.decodeFromString<ChessBoardWireDto>(boardStateJson)
+                    GameBoardSnapshot.Chess(b.rows, b.whiteTurn, b.castlingRights, b.enPassantSquare, b.inCheck, b.lastMove)
+                }
+                GameType.CHECKERS -> {
+                    val b = json.decodeFromString<CheckersBoardWireDto>(boardStateJson)
+                    GameBoardSnapshot.Checkers(b.rows, b.redTurn, b.forcedFrom, b.lastMove)
+                }
+                GameType.SNAKES_AND_LADDERS -> {
+                    val b = json.decodeFromString<SnakesLaddersWireDto>(boardStateJson)
+                    GameBoardSnapshot.SnakesLadders(b.playerOnePos, b.playerTwoPos, b.turnSeat, b.lastRoll, b.lastEvent)
+                }
+                GameType.LUDO -> {
+                    val b = json.decodeFromString<LudoWireDto>(boardStateJson)
+                    GameBoardSnapshot.Ludo(b.p1Tokens, b.p2Tokens, b.turnSeat, b.phase, b.currentRoll, b.lastEvent)
+                }
+            }
+        }.getOrNull()
+
+        return GameSession(
+            id = id,
+            coupleId = coupleId,
+            gameType = type,
+            status = status,
+            stateVersion = stateVersion,
+            currentTurnUserId = currentTurnUserId,
+            playerOneId = playerOneId,
+            playerTwoId = playerTwoId,
+            boardStateJson = boardStateJson,
+            board = board,
+            winnerUserId = winnerUserId,
+            moveCount = moveCount,
+            endedReason = endedReason,
+            finishedAtIso = finishedAt,
+            createdAtIso = createdAt,
+            updatedAtIso = updatedAt,
+            recentMoves = recentMoves.map { it.toDomain() },
+        )
+    }
+}
+
+@Serializable
+data class CreateGameSessionRequestDto(
+    val gameType: String,
+)
+
+@Serializable
+data class SubmitGameMoveRequestDto(
+    val expectedStateVersion: Long,
+    val moveIdempotencyKey: String,
+    val action: String? = null,
+    val from: String? = null,
+    val to: String? = null,
+    val promotion: String? = null,
+    val tokenIndex: Int? = null,
+)
 
 class ApiException(
     val httpStatus: Int,

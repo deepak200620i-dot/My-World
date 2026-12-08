@@ -19,7 +19,7 @@ Subscribed per authenticated couple membership: `/topic/couples.{coupleId}` and 
 | `CALENDAR_CHANGED` | `{ action (CREATED/UPDATED/DELETED), event / eventId }` | Triggers calendar & WorkManager reminder refresh |
 | `VIRTUAL_DATE_CHANGED` | `{ action (CREATED/UPDATED/ACTIVE/COMPLETED/CANCELLED/DELETED), virtualDate / dateId }` | Triggers virtual date list & active date session refresh |
 | `CALL_SIGNAL` | `{ callId, fromUserId, signalType (RING/ACCEPT/REJECT/OFFER/ANSWER/ICE/END), payload }` | Scoped to active call session |
-| `GAME_STATE_UPDATED` | `{ sessionId, gameType, stateVersion, currentTurnUserId, boardState, lastMove, status }` | Applied only if `stateVersion > localStateVersion` |
+| `GAME_STATE_UPDATED` | `{ id, coupleId, gameType, status, stateVersion, currentTurnUserId, boardStateJson, winnerUserId, moveCount, recentMoves }` | Authoritative snapshot persisted to Room; client reconciles on reconnect |
 
 ## Client -> Server Destinations
 - `/app/couples.{coupleId}.typing` — Typing indicator pulse (rate-limited).

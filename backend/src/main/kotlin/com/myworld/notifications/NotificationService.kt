@@ -262,6 +262,56 @@ class NotificationService(
         }
     }
 
+    /**
+     * Dispatches a push wake-up for a game invite or partner turn.
+     */
+    @Transactional
+    fun notifyGameTurn(
+        recipientUserId: UUID,
+        coupleId: UUID,
+        actorDisplayName: String,
+        gameType: String,
+        summary: String,
+        sessionId: UUID,
+    ) {
+        val pref = prefRepository.findById(NotificationPrefId(recipientUserId, NotificationCategory.GAMES.name))
+            .orElse(null)
+        if (pref != null && !pref.enabled) return
+        if (pref != null && isWithinQuietHours(pref.quietHoursStart, pref.quietHoursEnd)) return
+
+        val previewMode = pref?.previewMode ?: NotificationPreviewMode.GENERIC.name
+        val body = when (previewMode) {
+            NotificationPreviewMode.HIDDEN.name -> "New game activity in My World"
+            NotificationPreviewMode.FULL.name -> "$actorDisplayName ($gameType): $summary"
+            else -> "$actorDisplayName made a move in My World Games"
+        }
+
+        val tokens = deviceTokenRepository.findAllByUserIdAndRevokedAtIsNull(recipientUserId)
+        val now = clock.instant()
+        for (token in tokens) {
+            val valid = pushGateway.send(
+                PushDispatchCommand(
+                    recipientUserId = recipientUserId,
+                    fcmToken = token.fcmToken,
+                    category = NotificationCategory.GAMES,
+                    title = "My World Games",
+                    body = body,
+                    dataPayload = mapOf(
+                        "eventType" to "GAME_TURN",
+                        "coupleId" to coupleId.toString(),
+                        "sessionId" to sessionId.toString(),
+                        "gameType" to gameType,
+                    ),
+                    highPriority = false,
+                ),
+            )
+            if (!valid) {
+                token.revokedAt = now
+                deviceTokenRepository.save(token)
+            }
+        }
+    }
+
     private fun isWithinQuietHours(start: LocalTime?, end: LocalTime?): Boolean {
         if (start == null || end == null) return false
         val nowTime = LocalTime.ofInstant(clock.instant(), ZoneOffset.UTC)
