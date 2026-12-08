@@ -5,13 +5,18 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.myworld.core.model.ActiveCallState
 import com.myworld.core.model.AppSessionState
+import com.myworld.core.model.CallPhase
+import com.myworld.core.model.CallType
 import com.myworld.core.network.ChatRepository
 import com.myworld.core.network.ChatWebSocketClient
 import com.myworld.core.network.CoupleRealtimeEvent
 import com.myworld.core.network.MoodRepository
+import com.myworld.core.network.MyWorldApiClient
 import com.myworld.core.network.SessionRepository
 import com.myworld.core.notifications.NotificationDiagnostics
+import com.myworld.feature.calling.WebRtcCallController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -23,11 +28,14 @@ class SessionViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
     private val chatRepository: ChatRepository,
     private val moodRepository: MoodRepository,
+    private val apiClient: MyWorldApiClient,
     private val webSocketClient: ChatWebSocketClient,
     private val notificationDiagnostics: NotificationDiagnostics,
+    val callController: WebRtcCallController,
 ) : ViewModel() {
 
     val sessionState: StateFlow<AppSessionState> = sessionRepository.state
+    val callState: StateFlow<ActiveCallState> = callController.callState
     private var isForeground = false
 
     private val processObserver = object : DefaultLifecycleObserver {
@@ -38,7 +46,10 @@ class SessionViewModel @Inject constructor(
 
         override fun onStop(owner: LifecycleOwner) {
             isForeground = false
-            webSocketClient.stop()
+            // Keep WebSocket alive ONLY during an active call; stop immediately otherwise.
+            if (callController.callState.value.phase == CallPhase.IDLE) {
+                webSocketClient.stop()
+            }
         }
     }
 
@@ -67,7 +78,9 @@ class SessionViewModel @Inject constructor(
                         runCatching { sessionRepository.refreshCoupleState() }
                     CoupleRealtimeEvent.MoodUpdated ->
                         runCatching { moodRepository.refreshMoods(linked.couple.id) }
-                    is CoupleRealtimeEvent.TypingState -> Unit
+                    is CoupleRealtimeEvent.TypingState,
+                    is CoupleRealtimeEvent.CallSignal,
+                    -> Unit
                 }
             }
         }
@@ -75,7 +88,9 @@ class SessionViewModel @Inject constructor(
 
     private fun onForegroundOrSessionChanged(state: AppSessionState) {
         if (!isForeground || state !is AppSessionState.Linked) {
-            webSocketClient.stop()
+            if (callController.callState.value.phase == CallPhase.IDLE) {
+                webSocketClient.stop()
+            }
             return
         }
         webSocketClient.startForeground(state.couple.id)
@@ -83,6 +98,19 @@ class SessionViewModel @Inject constructor(
             runCatching { chatRepository.flushAllPendingOutbox() }
             runCatching { chatRepository.syncForward(state.couple.id, state.user.id) }
             runCatching { notificationDiagnostics.syncFcmTokenIfConfigured() }
+            // Check if partner initiated an incoming ring while app was woken from background.
+            if (callController.callState.value.phase == CallPhase.IDLE) {
+                runCatching { apiClient.getActiveCall(state.couple.id) }.getOrNull()?.let { active ->
+                    if (active.session.status == "RINGING" && active.session.calleeId == state.user.id) {
+                        val partner = state.couple.members.firstOrNull { it.userId == active.session.callerId }
+                        val name = partner?.sharedNickname?.takeIf { it.isNotBlank() }
+                            ?: partner?.displayName
+                            ?: "Partner"
+                        val type = runCatching { CallType.valueOf(active.session.callType) }.getOrDefault(CallType.AUDIO)
+                        callController.onIncomingPushCall(state.couple.id, active.session.id, name, type)
+                    }
+                }
+            }
         }
     }
 

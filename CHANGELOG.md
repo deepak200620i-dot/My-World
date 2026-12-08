@@ -1,5 +1,10 @@
 # Changelog — My World
 
+## [0.6.0-m5] - 2026-12-08
+### Added
+- Backend `calling` (`TurnCredentialService`, `CallService`, `CallController`, STOMP `/app/couples.{coupleId}.call.signal`, high-priority `CALL_RING` FCM, Flyway `V6`).
+- Android `:feature:calling` (`WebRtcCallController` with `io.github.webrtc-sdk:android:150.7871.09`, lazy init, audio-only fallback, network handover ICE restart; `CallAudioController`; `ActiveCallForegroundService` + `NotificationCompat.CallStyle`; `ActiveCallOverlay` and Chat Call/Video triggers).
+
 ## [0.5.0-m4] - 2026-12-07
 ### Added
 - Backend `media` (S3/MinIO single & 10 MB-chunk multipart presigned uploads up to 200 MB, `MagicByteValidator`, short-lived signed download URLs, S3 object deletion on message delete-for-everyone, Flyway `V5`), `expressions` (curated 8-category sticker catalog, favorites, gated GIF search), and media/sticker message support.

@@ -6,16 +6,16 @@
 
 ---
 
-## Current Milestone: M4 — Media & Expressions (COMPLETE — Awaiting Owner Sign-Off for M5)
+## Current Milestone: M5 — Voice & Video Calling (COMPLETE — Awaiting Owner Sign-Off for M6)
 
 | Step | Description | Status | Notes |
 | :--- | :--- | :---: | :--- |
-| M4.1 | Plan 200 MB S3 multipart uploads, magic-byte MIME validation, voice notes, curated stickers & GIF proxy | Done | |
-| M4.2 | Implement backend Flyway `V5`, `media` (S3 presigner + `MagicByteValidator`), `expressions` (curated packs + favorites), and media/sticker message support | Done | `MediaService`, `MagicByteValidator`, `S3ObjectStorageAdapter`, `ExpressionsService` |
-| M4.3 | Write & run backend M4 unit tests | Done | 34/34 backend tests passing (`MagicByteValidatorTest` 2, `MediaServiceTest` 3, `ExpressionsServiceTest` 1) |
-| M4.4 | Implement Android Room v4 (`MIGRATION_3_4`), `:core:media` (EXIF-stripped `ImageCompressor`, `VoiceNoteRecorder`/`Player`, streaming `ChunkedMediaTransferManager`), and `ChatRepository` media flow | Done | Room v4, `ImageCompressor`, `VoiceNoteRecorder`/`Player`, `StreamingMediaUploader`, `ChatRepository` media & signed URL cache |
-| M4.5 | Implement Chat attachment tray, voice recorder UI, media bubbles, avatar upload, and Sticker/GIF picker | Done | Photo/Video/File pickers, contextual `RECORD_AUDIO`, upload progress, inline media/voice/sticker bubbles, Sticker & GIF picker |
-| M4.6 | Build Android debug APK, run all unit tests, and update living docs | Done | `:app:assembleDebug` passed (`65,706,918` bytes); Android unit tests 9/9 passed |
+| M5.1 | Verify WebRTC artifact (`io.github.webrtc-sdk:android:150.7871.09`) & plan M5 calling, TURN, and Android FGS/`CallStyle` | Done | |
+| M5.2 | Implement backend Flyway `V6`, `calling` (`TurnCredentialService`, `CallService`, `CallController`), STOMP signal relay, and high-priority `CALL_RING` FCM | Done | `TurnCredentialService`, `CallService`, `CallController`, `V6` migration |
+| M5.3 | Write & run backend M5 unit tests | Done | 37/37 backend tests passing (`CallServiceTest` 3) |
+| M5.4 | Implement Android `:feature:calling` (`WebRtcCallManager`, `CallAudioController`, `ActiveCallForegroundService`, `CallNotificationHelper`, network handover ICE restart) | Done | `WebRtcCallController`, `CallAudioController`, `ActiveCallForegroundService`, `CallNotificationHelper` |
+| M5.5 | Build Calling screen UI, incoming call ring banner/actions, Chat/Home/Together call triggers, and wire `:app` | Done | `ActiveCallOverlay`, contextual mic/camera permission prompts, FCM `CALL_RING`, Chat Call/Video triggers |
+| M5.6 | Build Android debug APK, run all unit tests, and update living docs | Done | `:app:assembleDebug` passed (`114,556,734` bytes); Android unit tests 9/9 passed |
 
 ---
 
@@ -26,7 +26,8 @@
 - [x] **M2:** Home & Shared Settings (Love Clock + Themes, Partner Avatars, Mood Status, Shared Chat Theme & Nicknames)
 - [x] **M3:** Messaging MVP (Durable Text Chat, Room Outbox, Idempotency, Receipts, Cursor Sync, FCM, Delete-for-Everyone)
 - [x] **M4:** Media & Expressions (200 MB Multipart Uploads, Voice Notes, Video/Files, Curated Stickers + Licensed GIFs)
-- [ ] **M5:** Voice & Video Calling (WebRTC, Signaling, TURN, Foreground Service + `CallStyle`, Handover)
+- [x] **M5:** Voice & Video Calling (WebRTC, Signaling, TURN, Foreground Service + `CallStyle`, Handover)
+- [ ] **M6:** Love Calendar & Virtual Dates (Recurring Milestones, All-Day TZ Safety, Reminders, Virtual Date Planner/Activities)
 - [ ] **M2:** Home & Shared Settings (Love Clock + Themes, Partner Avatars, Mood Status, Shared Chat Theme & Nicknames)
 - [ ] **M3:** Messaging MVP (Durable Text Chat, Room Outbox, Idempotency, Receipts, Cursor Sync, FCM, Delete-for-Everyone)
 - [ ] **M4:** Media & Expressions (200 MB Multipart Uploads, Voice Notes, Video/Files, Curated Stickers + Licensed GIFs)

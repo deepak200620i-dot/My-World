@@ -1,11 +1,14 @@
 package com.myworld.core.network
 
+import com.myworld.core.model.CallSession
+import com.myworld.core.model.CallType
 import com.myworld.core.model.CoupleMember
 import com.myworld.core.model.CoupleSpace
 import com.myworld.core.model.CoupleStatus
 import com.myworld.core.model.CreatedInvite
 import com.myworld.core.model.ExpressionsCatalog
 import com.myworld.core.model.GifItem
+import com.myworld.core.model.IceServerConfig
 import com.myworld.core.model.LoveClockDateMode
 import com.myworld.core.model.MoodPreset
 import com.myworld.core.model.MoodStatus
@@ -393,6 +396,60 @@ data class ExpressionsSearchResponseDto(
         gifProviderConfigured = gifProviderConfigured,
     )
 }
+
+@Serializable
+data class IceServerDto(
+    val urls: List<String> = emptyList(),
+    val username: String? = null,
+    val credential: String? = null,
+) {
+    fun toDomain() = IceServerConfig(urls = urls, username = username, credential = credential)
+}
+
+@Serializable
+data class CallSessionDto(
+    val id: String,
+    val coupleId: String,
+    val callerId: String,
+    val calleeId: String,
+    val callType: String,
+    val status: String,
+    val startedAt: String? = null,
+    val answeredAt: String? = null,
+    val endedAt: String? = null,
+    val endReason: String? = null,
+) {
+    fun toDomain() = CallSession(
+        id = id,
+        coupleId = coupleId,
+        callerId = callerId,
+        calleeId = calleeId,
+        callType = runCatching { CallType.valueOf(callType) }.getOrDefault(CallType.AUDIO),
+        status = status,
+    )
+}
+
+@Serializable
+data class CallSessionJoinResponseDto(
+    val session: CallSessionDto,
+    val iceServers: List<IceServerDto> = emptyList(),
+)
+
+@Serializable
+data class StartCallRequestDto(
+    val callType: String,
+)
+
+@Serializable
+data class EndCallRequestDto(
+    val reason: String? = null,
+)
+
+@Serializable
+data class RelayCallSignalRequestDto(
+    val signalType: String,
+    val payload: String? = null,
+)
 
 class ApiException(
     val httpStatus: Int,

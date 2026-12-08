@@ -31,6 +31,11 @@ app:
     multipart-part-size-bytes: 10485760
   expressions:
     gif-api-key: ${GIPHY_API_KEY:}
+  calling:
+    stun-urls: ${CALL_STUN_URLS:stun:stun.l.google.com:19302}
+    turn-urls: ${CALL_TURN_URLS:}
+    turn-shared-secret: ${CALL_TURN_SHARED_SECRET:}
+    turn-ttl-seconds: 3600
 
 management:
   endpoints:

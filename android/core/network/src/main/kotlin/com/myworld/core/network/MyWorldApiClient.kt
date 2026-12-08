@@ -198,6 +198,35 @@ class MyWorldApiClient @Inject constructor(
         delete("/api/v1/couples/$coupleId/expressions/favorites/$assetId")
     }
 
+    suspend fun startCall(coupleId: String, callType: String): CallSessionJoinResponseDto =
+        post("/api/v1/couples/$coupleId/calls", StartCallRequestDto(callType))
+
+    suspend fun getActiveCall(coupleId: String): CallSessionJoinResponseDto? {
+        val request = Request.Builder().url("$baseUrl/api/v1/couples/$coupleId/calls/active").get().build()
+        return withContext(dispatchers.io) {
+            client.newCall(request).execute().use { resp ->
+                if (resp.code == 204 || resp.code == 404) return@withContext null
+                parseOrThrow(resp.code, resp.body?.string().orEmpty())
+            }
+        }
+    }
+
+    suspend fun answerCall(coupleId: String, callId: String): CallSessionJoinResponseDto =
+        postEmpty("/api/v1/couples/$coupleId/calls/$callId/answer")
+
+    suspend fun rejectCall(coupleId: String, callId: String): CallSessionDto =
+        postEmpty("/api/v1/couples/$coupleId/calls/$callId/reject")
+
+    suspend fun endCall(coupleId: String, callId: String, reason: String? = null): CallSessionDto =
+        post("/api/v1/couples/$coupleId/calls/$callId/end", EndCallRequestDto(reason))
+
+    suspend fun relayCallSignal(coupleId: String, callId: String, signalType: String, payload: String?) {
+        postUnit(
+            "/api/v1/couples/$coupleId/calls/$callId/signal",
+            RelayCallSignalRequestDto(signalType, payload),
+        )
+    }
+
     suspend fun syncMessagesAfter(
         coupleId: String,
         afterSeq: Long,

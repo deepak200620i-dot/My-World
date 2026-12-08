@@ -45,8 +45,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.myworld.core.designsystem.theme.MyWorldTheme
 import com.myworld.core.model.AppSessionState
+import com.myworld.core.model.CallPhase
+import com.myworld.core.model.CallType
 import com.myworld.feature.auth.AuthRoute
 import com.myworld.feature.auth.CoupleLinkingRoute
+import com.myworld.feature.calling.ActiveCallOverlay
 import com.myworld.feature.chat.ChatRoute
 import com.myworld.feature.games.GamesRoute
 import com.myworld.feature.home.HomeRoute
@@ -72,6 +75,8 @@ private fun MyWorldRoot(
     sessionViewModel: SessionViewModel = hiltViewModel(),
 ) {
     val session by sessionViewModel.sessionState.collectAsStateWithLifecycle()
+    val callState by sessionViewModel.callState.collectAsStateWithLifecycle()
+
     when (val current = session) {
         AppSessionState.Loading -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -82,7 +87,23 @@ private fun MyWorldRoot(
         is AppSessionState.NeedsCoupleLinking -> CoupleLinkingRoute(session = current)
         is AppSessionState.Linked -> {
             RequestNotificationPermissionOnce()
-            MyWorldShell()
+            Box(modifier = Modifier.fillMaxSize()) {
+                MyWorldShell(sessionViewModel = sessionViewModel)
+                if (callState.phase != CallPhase.IDLE) {
+                    ActiveCallOverlay(
+                        callState = callState,
+                        eglContextProvider = sessionViewModel.callController::getEglContext,
+                        onAttachSinks = sessionViewModel.callController::attachVideoSinks,
+                        onAccept = sessionViewModel.callController::acceptIncomingCall,
+                        onReject = sessionViewModel.callController::rejectIncomingCall,
+                        onEnd = sessionViewModel.callController::endActiveCall,
+                        onToggleMute = sessionViewModel.callController::toggleMute,
+                        onToggleSpeaker = sessionViewModel.callController::toggleSpeaker,
+                        onToggleCamera = sessionViewModel.callController::toggleCamera,
+                        onSwitchCamera = sessionViewModel.callController::switchCamera,
+                    )
+                }
+            }
         }
     }
 }
@@ -123,10 +144,46 @@ private enum class TopDestination(
 }
 
 @Composable
-private fun MyWorldShell() {
+private fun MyWorldShell(
+    sessionViewModel: SessionViewModel,
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val context = LocalContext.current
+
+    var pendingCallType by remember { mutableStateOf<CallType?>(null) }
+    val callPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+        onResult = { results ->
+            val target = pendingCallType ?: CallType.AUDIO
+            pendingCallType = null
+            val hasAudio = results[Manifest.permission.RECORD_AUDIO] == true ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            if (hasAudio) {
+                sessionViewModel.callController.startOutgoingCall(target)
+            }
+        },
+    )
+
+    fun launchCallWithPermissions(callType: CallType) {
+        val needed = buildList {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                add(Manifest.permission.RECORD_AUDIO)
+            }
+            if (callType == CallType.VIDEO &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+            ) {
+                add(Manifest.permission.CAMERA)
+            }
+        }
+        if (needed.isEmpty()) {
+            sessionViewModel.callController.startOutgoingCall(callType)
+        } else {
+            pendingCallType = callType
+            callPermLauncher.launch(needed.toTypedArray())
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -157,7 +214,12 @@ private fun MyWorldShell() {
             modifier = Modifier.padding(innerPadding),
         ) {
             composable(TopDestination.HOME.route) { HomeRoute() }
-            composable(TopDestination.CHAT.route) { ChatRoute() }
+            composable(TopDestination.CHAT.route) {
+                ChatRoute(
+                    onStartAudioCall = { launchCallWithPermissions(CallType.AUDIO) },
+                    onStartVideoCall = { launchCallWithPermissions(CallType.VIDEO) },
+                )
+            }
             composable(TopDestination.GAMES.route) { GamesRoute() }
             composable(TopDestination.TOGETHER.route) { TogetherRoute() }
             composable(TopDestination.SETTINGS.route) { SettingsRoute() }

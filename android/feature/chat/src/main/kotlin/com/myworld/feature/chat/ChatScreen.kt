@@ -75,6 +75,8 @@ import com.myworld.core.network.WsConnectionState
 @Composable
 fun ChatRoute(
     modifier: Modifier = Modifier,
+    onStartAudioCall: () -> Unit = {},
+    onStartVideoCall: () -> Unit = {},
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
     val session by viewModel.sessionState.collectAsStateWithLifecycle()
@@ -176,6 +178,12 @@ fun ChatRoute(
                     }
                 }
                 Row {
+                    TextButton(onClick = onStartAudioCall) {
+                        Text("Call", color = palette.onHeader)
+                    }
+                    TextButton(onClick = onStartVideoCall) {
+                        Text("Video", color = palette.onHeader)
+                    }
                     TextButton(onClick = viewModel::openNicknameDialog) {
                         Text("Names", color = palette.onHeader)
                     }

@@ -170,6 +170,48 @@ class NotificationService(
         }
     }
 
+    /**
+     * Dispatches a high-priority FCM wake-up for an urgent incoming call.
+     */
+    @Transactional
+    fun notifyIncomingCall(
+        recipientUserId: UUID,
+        coupleId: UUID,
+        callId: UUID,
+        callerDisplayName: String,
+        callType: String,
+    ) {
+        val pref = prefRepository.findById(NotificationPrefId(recipientUserId, NotificationCategory.CALLS.name))
+            .orElse(null)
+        if (pref != null && !pref.enabled) return
+
+        val tokens = deviceTokenRepository.findAllByUserIdAndRevokedAtIsNull(recipientUserId)
+        val now = clock.instant()
+        for (token in tokens) {
+            val valid = pushGateway.send(
+                PushDispatchCommand(
+                    recipientUserId = recipientUserId,
+                    fcmToken = token.fcmToken,
+                    category = NotificationCategory.CALLS,
+                    title = "Incoming ${callType.lowercase()} call",
+                    body = "$callerDisplayName is calling you",
+                    dataPayload = mapOf(
+                        "eventType" to "CALL_RING",
+                        "coupleId" to coupleId.toString(),
+                        "callId" to callId.toString(),
+                        "callType" to callType,
+                        "callerName" to callerDisplayName,
+                    ),
+                    highPriority = true,
+                ),
+            )
+            if (!valid) {
+                token.revokedAt = now
+                deviceTokenRepository.save(token)
+            }
+        }
+    }
+
     private fun isWithinQuietHours(start: LocalTime?, end: LocalTime?): Boolean {
         if (start == null || end == null) return false
         val nowTime = LocalTime.ofInstant(clock.instant(), ZoneOffset.UTC)

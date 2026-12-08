@@ -51,6 +51,13 @@ sealed interface CoupleRealtimeEvent {
         val isTyping: Boolean,
         val expiresAt: String,
     ) : CoupleRealtimeEvent
+    data class CallSignal(
+        val callId: String,
+        val fromUserId: String,
+        val signalType: String,
+        val callType: String,
+        val payload: String? = null,
+    ) : CoupleRealtimeEvent
     data object CoupleSettingsUpdated : CoupleRealtimeEvent
     data object MoodUpdated : CoupleRealtimeEvent
 }
@@ -81,6 +88,22 @@ private data class TypingPayloadDto(
     val userId: String,
     val isTyping: Boolean,
     val expiresAt: String,
+)
+
+@Serializable
+private data class CallSignalPayloadDto(
+    val callId: String,
+    val fromUserId: String,
+    val signalType: String,
+    val callType: String,
+    val payload: String? = null,
+)
+
+@Serializable
+private data class OutgoingCallSignalDto(
+    val callId: String,
+    val signalType: String,
+    val payload: String? = null,
 )
 
 /**
@@ -140,6 +163,24 @@ class ChatWebSocketClient @Inject constructor(
             body = body,
         )
         ws.send(frame)
+    }
+
+    fun sendCallSignal(coupleId: String, callId: String, signalType: String, payload: String?): Boolean {
+        val ws = webSocket ?: return false
+        if (_connectionState.value != WsConnectionState.CONNECTED) return false
+        val body = json.encodeToString(
+            OutgoingCallSignalDto.serializer(),
+            OutgoingCallSignalDto(callId = callId, signalType = signalType, payload = payload),
+        )
+        val frame = buildStompFrame(
+            command = "SEND",
+            headers = mapOf(
+                "destination" to "/app/couples.$coupleId.call.signal",
+                "content-type" to "application/json",
+            ),
+            body = body,
+        )
+        return ws.send(frame)
     }
 
     private fun connectInternal() {
@@ -234,6 +275,10 @@ class ChatWebSocketClient @Inject constructor(
             "TYPING_STATE" -> runCatching {
                 val p = json.decodeFromJsonElement<TypingPayloadDto>(env.payload)
                 CoupleRealtimeEvent.TypingState(p.userId, p.isTyping, p.expiresAt)
+            }.getOrNull()
+            "CALL_SIGNAL" -> runCatching {
+                val p = json.decodeFromJsonElement<CallSignalPayloadDto>(env.payload)
+                CoupleRealtimeEvent.CallSignal(p.callId, p.fromUserId, p.signalType, p.callType, p.payload)
             }.getOrNull()
             "COUPLE_SETTINGS_UPDATED" -> CoupleRealtimeEvent.CoupleSettingsUpdated
             "MOOD_UPDATED", "MOOD_CLEARED" -> CoupleRealtimeEvent.MoodUpdated

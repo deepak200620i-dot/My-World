@@ -44,8 +44,11 @@ class MyWorldFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         MyWorldNotificationChannels.ensureCreated(applicationContext)
+        val eventType = message.data["eventType"].orEmpty()
         val coupleId = message.data["coupleId"].orEmpty()
-        outboxWorkTrigger.scheduleMessageSync(coupleId)
+        if (eventType != "CALL_RING") {
+            outboxWorkTrigger.scheduleMessageSync(coupleId)
+        }
 
         val isForeground = ProcessLifecycleOwner.get().lifecycle.currentState
             .isAtLeast(Lifecycle.State.STARTED)
@@ -61,34 +64,45 @@ class MyWorldFirebaseMessagingService : FirebaseMessagingService() {
         }
         if (!hasPermission) return
 
-        val title = message.notification?.title ?: "My World"
-        val body = message.notification?.body ?: "New activity in My World"
+        val isCallRing = eventType == "CALL_RING"
+        val channelId = if (isCallRing) MyWorldNotificationChannels.CALLS else MyWorldNotificationChannels.MESSAGES
+        val title = message.notification?.title
+            ?: if (isCallRing) "Incoming call" else "My World"
+        val body = message.notification?.body
+            ?: if (isCallRing) "${message.data["callerName"] ?: "Partner"} is calling" else "New activity in My World"
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("open_tab", "chat")
+            putExtra("open_tab", if (isCallRing) "call" else "chat")
         }
         val pendingIntent = launchIntent?.let {
             PendingIntent.getActivity(
                 applicationContext,
-                1001,
+                if (isCallRing) 1002 else 1001,
                 it,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         }
 
-        val notification = NotificationCompat.Builder(applicationContext, MyWorldNotificationChannels.MESSAGES)
-            .setSmallIcon(android.R.drawable.sym_action_chat)
+        val notification = NotificationCompat.Builder(applicationContext, channelId)
+            .setSmallIcon(if (isCallRing) android.R.drawable.sym_action_call else android.R.drawable.sym_action_chat)
             .setContentTitle(title)
             .setContentText(body)
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .apply { if (pendingIntent != null) setContentIntent(pendingIntent) }
+            .setAutoCancel(!isCallRing)
+            .setPriority(if (isCallRing) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
+            .apply {
+                if (isCallRing) setCategory(NotificationCompat.CATEGORY_CALL)
+                if (pendingIntent != null) setContentIntent(pendingIntent)
+            }
             .build()
 
-        NotificationManagerCompat.from(applicationContext).notify(NOTIF_ID_MESSAGE, notification)
+        NotificationManagerCompat.from(applicationContext).notify(
+            if (isCallRing) NOTIF_ID_CALL else NOTIF_ID_MESSAGE,
+            notification,
+        )
     }
 
     private companion object {
         const val NOTIF_ID_MESSAGE = 2001
+        const val NOTIF_ID_CALL = 3001
     }
 }

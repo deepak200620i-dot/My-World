@@ -54,6 +54,9 @@ All endpoints require `Authorization: Bearer <access_jwt>` unless marked `[Publi
 - `DELETE /api/v1/couples/{coupleId}/mood` — Clears caller's active mood.
 - `GET/POST/PATCH/DELETE /api/v1/couples/{coupleId}/calendar/events`
 - `GET/POST/PATCH /api/v1/couples/{coupleId}/virtual-dates`
-- `POST /api/v1/couples/{coupleId}/calls` — Creates call session + ephemeral TURN credentials.
+- `POST /api/v1/couples/{coupleId}/calls` *(M5 — Implemented)* — Creates call session (`RINGING`), broadcasts `RING`, dispatches high-priority `CALL_RING` FCM, and returns ephemeral HMAC TURN credentials. Rate-limited.
+- `GET /api/v1/couples/{coupleId}/calls/active` — Returns active/ringing call session + ICE servers (`204` if none).
+- `POST /api/v1/couples/{coupleId}/calls/{callId}/answer` | `reject` | `end` — Call state transitions (`RINGING -> ACTIVE / REJECTED / MISSED / ENDED`).
+- `POST /api/v1/couples/{coupleId}/calls/{callId}/signal` — Relays `OFFER`, `ANSWER`, `ICE`, `MEDIA_STATE` (fallback when STOMP WS is reconnecting).
 - `POST /api/v1/couples/{coupleId}/games` | `POST /api/v1/couples/{coupleId}/games/{sessionId}/moves` | `GET /api/v1/couples/{coupleId}/games/{sessionId}`
 - `PUT /api/v1/devices/fcm-token` | `PUT /api/v1/notifications/preferences`
