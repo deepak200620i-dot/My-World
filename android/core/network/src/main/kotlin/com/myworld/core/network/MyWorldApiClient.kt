@@ -283,6 +283,54 @@ class MyWorldApiClient @Inject constructor(
             ),
         )
 
+    suspend fun listCalendarEvents(coupleId: String, timezoneId: String): List<CalendarEventDto> =
+        get("/api/v1/couples/$coupleId/calendar-events?timezone=${java.net.URLEncoder.encode(timezoneId, "UTF-8")}")
+
+    suspend fun createCalendarEvent(
+        coupleId: String,
+        request: CreateCalendarEventRequestDto,
+    ): CalendarEventDto = post("/api/v1/couples/$coupleId/calendar-events", request)
+
+    suspend fun updateCalendarEvent(
+        coupleId: String,
+        eventId: String,
+        request: UpdateCalendarEventRequestDto,
+    ): CalendarEventDto = patch("/api/v1/couples/$coupleId/calendar-events/$eventId", request)
+
+    suspend fun deleteCalendarEvent(coupleId: String, eventId: String) {
+        delete("/api/v1/couples/$coupleId/calendar-events/$eventId")
+    }
+
+    suspend fun listVirtualDates(coupleId: String): List<VirtualDateDto> =
+        get("/api/v1/couples/$coupleId/virtual-dates")
+
+    suspend fun createVirtualDate(
+        coupleId: String,
+        request: CreateVirtualDateRequestDto,
+    ): VirtualDateDto = post("/api/v1/couples/$coupleId/virtual-dates", request)
+
+    suspend fun updateVirtualDate(
+        coupleId: String,
+        dateId: String,
+        request: UpdateVirtualDateRequestDto,
+    ): VirtualDateDto = patch("/api/v1/couples/$coupleId/virtual-dates/$dateId", request)
+
+    suspend fun startVirtualDate(coupleId: String, dateId: String): VirtualDateDto =
+        postEmpty("/api/v1/couples/$coupleId/virtual-dates/$dateId/start")
+
+    suspend fun completeVirtualDate(coupleId: String, dateId: String): VirtualDateDto =
+        postEmpty("/api/v1/couples/$coupleId/virtual-dates/$dateId/complete")
+
+    suspend fun cancelVirtualDate(coupleId: String, dateId: String): VirtualDateDto =
+        postEmpty("/api/v1/couples/$coupleId/virtual-dates/$dateId/cancel")
+
+    suspend fun deleteVirtualDate(coupleId: String, dateId: String) {
+        delete("/api/v1/couples/$coupleId/virtual-dates/$dateId")
+    }
+
+    suspend fun getVirtualDateActivityBank(): List<ActivityDeckDto> =
+        get("/api/v1/virtual-dates/activity-bank")
+
     private suspend inline fun <reified Res> get(path: String): Res = withContext(dispatchers.io) {
         executeJson(Request.Builder().url("$baseUrl$path").get().build())
     }

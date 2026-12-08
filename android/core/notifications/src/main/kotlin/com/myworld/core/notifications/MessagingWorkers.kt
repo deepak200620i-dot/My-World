@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.myworld.core.model.AppSessionState
+import com.myworld.core.network.CalendarReminderPort
 import com.myworld.core.network.ChatRepository
 import com.myworld.core.network.OutboxWorkTrigger
 import com.myworld.core.network.SessionRepository
@@ -119,4 +120,8 @@ abstract class NotificationsBindingModule {
     @Binds
     @Singleton
     abstract fun bindOutboxWorkTrigger(impl: WorkManagerOutboxTrigger): OutboxWorkTrigger
+
+    @Binds
+    @Singleton
+    abstract fun bindCalendarReminderPort(impl: WorkManagerCalendarReminderScheduler): CalendarReminderPort
 }

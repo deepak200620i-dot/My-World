@@ -15,6 +15,7 @@ import com.myworld.core.network.CoupleRealtimeEvent
 import com.myworld.core.network.MoodRepository
 import com.myworld.core.network.MyWorldApiClient
 import com.myworld.core.network.SessionRepository
+import com.myworld.core.network.TogetherRepository
 import com.myworld.core.notifications.NotificationDiagnostics
 import com.myworld.feature.calling.WebRtcCallController
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -28,6 +29,7 @@ class SessionViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
     private val chatRepository: ChatRepository,
     private val moodRepository: MoodRepository,
+    private val togetherRepository: TogetherRepository,
     private val apiClient: MyWorldApiClient,
     private val webSocketClient: ChatWebSocketClient,
     private val notificationDiagnostics: NotificationDiagnostics,
@@ -78,6 +80,9 @@ class SessionViewModel @Inject constructor(
                         runCatching { sessionRepository.refreshCoupleState() }
                     CoupleRealtimeEvent.MoodUpdated ->
                         runCatching { moodRepository.refreshMoods(linked.couple.id) }
+                    CoupleRealtimeEvent.CalendarChanged,
+                    CoupleRealtimeEvent.VirtualDateChanged,
+                    -> runCatching { togetherRepository.refreshAll(linked.couple.id) }
                     is CoupleRealtimeEvent.TypingState,
                     is CoupleRealtimeEvent.CallSignal,
                     -> Unit

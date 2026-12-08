@@ -4,15 +4,20 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.myworld.core.model.AppSessionState
+import com.myworld.core.model.CalendarEvent
+import com.myworld.core.model.CalendarOccurrenceHelper
 import com.myworld.core.model.LoveClockDateMode
 import com.myworld.core.model.LoveClockThemeId
 import com.myworld.core.model.MoodExpiryOption
 import com.myworld.core.model.MoodPreset
 import com.myworld.core.model.MoodStatus
 import com.myworld.core.model.UpdateCoupleSettingsInput
+import com.myworld.core.model.VirtualDate
+import com.myworld.core.model.VirtualDateStatus
 import com.myworld.core.network.ApiException
 import com.myworld.core.network.MoodRepository
 import com.myworld.core.network.SessionRepository
+import com.myworld.core.network.TogetherRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +57,7 @@ data class HomeUiState(
 class HomeViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
     private val moodRepository: MoodRepository,
+    private val togetherRepository: TogetherRepository,
 ) : ViewModel() {
 
     val sessionState: StateFlow<AppSessionState> = sessionRepository.state
@@ -60,6 +66,26 @@ class HomeViewModel @Inject constructor(
         .flatMapLatest { session ->
             if (session is AppSessionState.Linked) {
                 moodRepository.observeActiveMoods(session.couple.id)
+            } else {
+                flowOf(emptyList())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val calendarEventsState: StateFlow<List<CalendarEvent>> = sessionRepository.state
+        .flatMapLatest { session ->
+            if (session is AppSessionState.Linked) {
+                togetherRepository.observeCalendarEvents(session.couple.id)
+            } else {
+                flowOf(emptyList())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val virtualDatesState: StateFlow<List<VirtualDate>> = sessionRepository.state
+        .flatMapLatest { session ->
+            if (session is AppSessionState.Linked) {
+                togetherRepository.observeVirtualDates(session.couple.id)
             } else {
                 flowOf(emptyList())
             }
@@ -80,6 +106,7 @@ class HomeViewModel @Inject constructor(
             runCatching {
                 sessionRepository.refreshCoupleState()
                 moodRepository.refreshMoods(linked.couple.id)
+                togetherRepository.refreshAll(linked.couple.id)
             }.onSuccess {
                 _uiState.update { it.copy(isSyncing = false) }
             }.onFailure { err ->

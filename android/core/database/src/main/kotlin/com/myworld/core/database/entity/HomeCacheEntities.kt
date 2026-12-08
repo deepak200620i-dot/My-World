@@ -23,3 +23,21 @@ data class CachedMoodEntity(
     val expiresAtIso: String?,
     val updatedAtIso: String,
 )
+
+@Entity(tableName = "cached_calendar_events")
+data class CachedCalendarEventEntity(
+    @PrimaryKey
+    val id: String,
+    val coupleId: String,
+    val payloadJson: String,
+    val updatedAtEpochMs: Long,
+)
+
+@Entity(tableName = "cached_virtual_dates")
+data class CachedVirtualDateEntity(
+    @PrimaryKey
+    val id: String,
+    val coupleId: String,
+    val payloadJson: String,
+    val scheduledAtEpochMs: Long,
+)

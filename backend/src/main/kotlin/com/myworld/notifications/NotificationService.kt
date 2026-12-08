@@ -212,6 +212,56 @@ class NotificationService(
         }
     }
 
+    /**
+     * Dispatches a push wake-up for a newly scheduled or updated calendar milestone or virtual date.
+     */
+    @Transactional
+    fun notifyCalendarUpdate(
+        recipientUserId: UUID,
+        coupleId: UUID,
+        actorDisplayName: String,
+        kind: String,
+        title: String,
+        entityId: UUID,
+    ) {
+        val pref = prefRepository.findById(NotificationPrefId(recipientUserId, NotificationCategory.CALENDAR.name))
+            .orElse(null)
+        if (pref != null && !pref.enabled) return
+        if (pref != null && isWithinQuietHours(pref.quietHoursStart, pref.quietHoursEnd)) return
+
+        val previewMode = pref?.previewMode ?: NotificationPreviewMode.GENERIC.name
+        val body = when (previewMode) {
+            NotificationPreviewMode.HIDDEN.name -> "New shared plan in My World"
+            NotificationPreviewMode.FULL.name -> "$actorDisplayName updated $kind: $title"
+            else -> "$actorDisplayName updated your shared plans"
+        }
+
+        val tokens = deviceTokenRepository.findAllByUserIdAndRevokedAtIsNull(recipientUserId)
+        val now = clock.instant()
+        for (token in tokens) {
+            val valid = pushGateway.send(
+                PushDispatchCommand(
+                    recipientUserId = recipientUserId,
+                    fcmToken = token.fcmToken,
+                    category = NotificationCategory.CALENDAR,
+                    title = "My World",
+                    body = body,
+                    dataPayload = mapOf(
+                        "eventType" to "CALENDAR_WAKE",
+                        "coupleId" to coupleId.toString(),
+                        "entityType" to kind,
+                        "entityId" to entityId.toString(),
+                    ),
+                    highPriority = false,
+                ),
+            )
+            if (!valid) {
+                token.revokedAt = now
+                deviceTokenRepository.save(token)
+            }
+        }
+    }
+
     private fun isWithinQuietHours(start: LocalTime?, end: LocalTime?): Boolean {
         if (start == null || end == null) return false
         val nowTime = LocalTime.ofInstant(clock.instant(), ZoneOffset.UTC)

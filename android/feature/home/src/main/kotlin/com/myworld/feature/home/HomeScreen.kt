@@ -47,23 +47,32 @@ import com.myworld.core.designsystem.components.PartnerAvatar
 import com.myworld.core.designsystem.components.StatePlaceholder
 import com.myworld.core.designsystem.theme.CoupleThemePalettes
 import com.myworld.core.model.AppSessionState
+import com.myworld.core.model.CalendarEvent
+import com.myworld.core.model.CalendarOccurrenceHelper
 import com.myworld.core.model.LoveClockDateMode
 import com.myworld.core.model.LoveClockThemeId
 import com.myworld.core.model.MoodExpiryOption
 import com.myworld.core.model.MoodPreset
 import com.myworld.core.model.MoodStatus
+import com.myworld.core.model.VirtualDate
+import com.myworld.core.model.VirtualDateStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun HomeRoute(
     modifier: Modifier = Modifier,
+    onOpenTogether: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val session by viewModel.sessionState.collectAsStateWithLifecycle()
     val moods by viewModel.moodsState.collectAsStateWithLifecycle()
+    val calendarEvents by viewModel.calendarEventsState.collectAsStateWithLifecycle()
+    val virtualDates by viewModel.virtualDatesState.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     val linked = session as? AppSessionState.Linked
@@ -264,6 +273,12 @@ fun HomeRoute(
             emptyHint = "Share how you feel right now.",
             actionLabel = if (myMood == null) "Set Mood" else "Update",
             onAction = { viewModel.openMoodEditor(myMood) },
+        )
+
+        UpcomingTogetherCard(
+            calendarEvents = calendarEvents,
+            virtualDates = virtualDates,
+            onOpenTogether = onOpenTogether,
         )
     }
 
@@ -521,4 +536,92 @@ private fun MoodEditorDialog(
             }
         },
     )
+}
+
+@Composable
+private fun UpcomingTogetherCard(
+    calendarEvents: List<CalendarEvent>,
+    virtualDates: List<VirtualDate>,
+    onOpenTogether: () -> Unit,
+) {
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+
+    val nearestEvent = remember(calendarEvents, today, zone) {
+        calendarEvents
+            .mapNotNull { evt ->
+                val days = CalendarOccurrenceHelper.daysUntilNext(evt, today, zone) ?: return@mapNotNull null
+                val nextDate = CalendarOccurrenceHelper.nextOccurrenceDate(evt, today, zone) ?: return@mapNotNull null
+                Triple(evt, days, nextDate)
+            }
+            .minByOrNull { it.second }
+    }
+
+    val nextPlannedDate = remember(virtualDates) {
+        virtualDates
+            .filter { it.status == VirtualDateStatus.PLANNED || it.status == VirtualDateStatus.ACTIVE }
+            .minByOrNull { it.scheduledAtIso }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Upcoming Together",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                TextButton(onClick = onOpenTogether) {
+                    Text("Open Together")
+                }
+            }
+
+            if (nearestEvent != null) {
+                val (evt, days, nextDate) = nearestEvent
+                val countdown = when (days) {
+                    0L -> "Today!"
+                    1L -> "Tomorrow"
+                    else -> "In $days days"
+                }
+                Text(
+                    text = "${evt.title} — $countdown",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = "${nextDate.format(DateTimeFormatter.ISO_LOCAL_DATE)} • ${evt.recurrenceRule.displayLabel}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    text = "No upcoming Love Calendar milestones yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (nextPlannedDate != null) {
+                val dateInstant = runCatching { Instant.parse(nextPlannedDate.scheduledAtIso) }.getOrNull()
+                val formattedDate = dateInstant?.atZone(zone)?.format(DateTimeFormatter.ofPattern("MMM d, HH:mm")) ?: nextPlannedDate.scheduledAtIso
+                Text(
+                    text = "Next Virtual Date: ${nextPlannedDate.title} ($formattedDate)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
 }

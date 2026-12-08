@@ -65,14 +65,26 @@ class MyWorldFirebaseMessagingService : FirebaseMessagingService() {
         if (!hasPermission) return
 
         val isCallRing = eventType == "CALL_RING"
-        val channelId = if (isCallRing) MyWorldNotificationChannels.CALLS else MyWorldNotificationChannels.MESSAGES
+        val isCalendarWake = eventType == "CALENDAR_WAKE"
+        val channelId = when {
+            isCallRing -> MyWorldNotificationChannels.CALLS
+            isCalendarWake -> MyWorldNotificationChannels.CALENDAR
+            else -> MyWorldNotificationChannels.MESSAGES
+        }
         val title = message.notification?.title
             ?: if (isCallRing) "Incoming call" else "My World"
         val body = message.notification?.body
             ?: if (isCallRing) "${message.data["callerName"] ?: "Partner"} is calling" else "New activity in My World"
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("open_tab", if (isCallRing) "call" else "chat")
+            putExtra(
+                "open_tab",
+                when {
+                    isCallRing -> "call"
+                    isCalendarWake -> "together"
+                    else -> "chat"
+                },
+            )
         }
         val pendingIntent = launchIntent?.let {
             PendingIntent.getActivity(

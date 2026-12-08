@@ -52,8 +52,10 @@ All endpoints require `Authorization: Bearer <access_jwt>` unless marked `[Publi
 - `GET /api/v1/couples/{coupleId}/mood` — Returns non-expired partner & user mood statuses.
 - `PUT /api/v1/couples/{coupleId}/mood` — Upserts caller's mood (`HAPPY`, `MISSING_YOU`, `TIRED`, `STRESSED`, `EXCITED`, `CALM`, `SAD`, `PLAYFUL`, `BUSY`) with optional text (max 160 chars) and expiry (`HOURS_4`, `HOURS_8`, `END_OF_DAY`, `NEVER`).
 - `DELETE /api/v1/couples/{coupleId}/mood` — Clears caller's active mood.
-- `GET/POST/PATCH/DELETE /api/v1/couples/{coupleId}/calendar/events`
-- `GET/POST/PATCH /api/v1/couples/{coupleId}/virtual-dates`
+- `GET/POST/PATCH/DELETE /api/v1/couples/{coupleId}/calendar-events` *(M6 — Implemented)* — Timezone-safe all-day (`localDate`) and timed (`startAt`) milestones, `ANNUAL`/`MONTHLY`/`NONE` recurrence projection, reminder settings, and `expectedVersion` optimistic concurrency (`409 VERSION_CONFLICT`).
+- `GET/POST/PATCH/DELETE /api/v1/couples/{coupleId}/virtual-dates` *(M6 — Implemented)* — Planned intentional shared dates (`CONVERSATION_PROMPTS`, `QUESTION_GAME`, `SHARED_QUIZ`, `DRAWING_TOGETHER`, `DATE_CHECKLIST`, `PLANNED_CALL`), interactive checklists, and date history log.
+- `POST /api/v1/couples/{coupleId}/virtual-dates/{dateId}/start` | `complete` | `cancel` *(M6 — Implemented)* — Transitions virtual date state (`PLANNED -> ACTIVE -> COMPLETED` / `CANCELLED`).
+- `GET /api/v1/virtual-dates/activity-bank` *(M6 — Implemented)* — Returns curated non-copyrighted prompts, questions, and quiz decks.
 - `POST /api/v1/couples/{coupleId}/calls` *(M5 — Implemented)* — Creates call session (`RINGING`), broadcasts `RING`, dispatches high-priority `CALL_RING` FCM, and returns ephemeral HMAC TURN credentials. Rate-limited.
 - `GET /api/v1/couples/{coupleId}/calls/active` — Returns active/ringing call session + ICE servers (`204` if none).
 - `POST /api/v1/couples/{coupleId}/calls/{callId}/answer` | `reject` | `end` — Call state transitions (`RINGING -> ACTIVE / REJECTED / MISSED / ENDED`).

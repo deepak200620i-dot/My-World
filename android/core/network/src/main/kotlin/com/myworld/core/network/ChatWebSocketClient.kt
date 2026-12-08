@@ -60,6 +60,8 @@ sealed interface CoupleRealtimeEvent {
     ) : CoupleRealtimeEvent
     data object CoupleSettingsUpdated : CoupleRealtimeEvent
     data object MoodUpdated : CoupleRealtimeEvent
+    data object CalendarChanged : CoupleRealtimeEvent
+    data object VirtualDateChanged : CoupleRealtimeEvent
 }
 
 @Serializable
@@ -282,6 +284,8 @@ class ChatWebSocketClient @Inject constructor(
             }.getOrNull()
             "COUPLE_SETTINGS_UPDATED" -> CoupleRealtimeEvent.CoupleSettingsUpdated
             "MOOD_UPDATED", "MOOD_CLEARED" -> CoupleRealtimeEvent.MoodUpdated
+            "CALENDAR_CHANGED" -> CoupleRealtimeEvent.CalendarChanged
+            "VIRTUAL_DATE_CHANGED" -> CoupleRealtimeEvent.VirtualDateChanged
             else -> null
         }
         if (event != null) {

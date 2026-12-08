@@ -1,5 +1,10 @@
 # Changelog — My World
 
+## [0.7.0-m6] - 2026-12-08
+### Added
+- Backend `calendar` (`CalendarService`, `VirtualDateService`, `CalendarAndDatesController`, `NotificationService.notifyCalendarUpdate`, Flyway `V7`) with timezone-safe `allDay`/`localDate`, leap-year-safe `ANNUAL`/`MONTHLY` recurrence, `expectedVersion` optimistic concurrency, interactive activity bank, and STOMP `CALENDAR_CHANGED`/`VIRTUAL_DATE_CHANGED` broadcasts.
+- Android `:core:model` (`CalendarEvent`, `VirtualDate`, `CalendarOccurrenceHelper`), Room v5 (`MIGRATION_4_5`), `:core:network` `TogetherRepository` + `CalendarReminderPort`, `:core:notifications` `WorkManagerCalendarReminderScheduler` respecting `CALENDAR` category & quiet-hours preferences, `:feature:home` `UpcomingTogetherCard`, and `:feature:together` Love Calendar + Virtual Dates + Date Log + explicit user-confirmed call triggers.
+
 ## [0.6.0-m5] - 2026-12-08
 ### Added
 - Backend `calling` (`TurnCredentialService`, `CallService`, `CallController`, STOMP `/app/couples.{coupleId}.call.signal`, high-priority `CALL_RING` FCM, Flyway `V6`).

@@ -4,8 +4,11 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
+import com.myworld.core.database.entity.CachedCalendarEventEntity
 import com.myworld.core.database.entity.CachedCoupleEntity
 import com.myworld.core.database.entity.CachedMoodEntity
+import com.myworld.core.database.entity.CachedVirtualDateEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -34,4 +37,34 @@ interface HomeCacheDao {
 
     @Query("DELETE FROM cached_moods WHERE coupleId = :coupleId")
     suspend fun clearMoodsForCouple(coupleId: String)
+
+    @Query("SELECT * FROM cached_calendar_events WHERE coupleId = :coupleId")
+    fun observeCalendarEvents(coupleId: String): Flow<List<CachedCalendarEventEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCalendarEvents(events: List<CachedCalendarEventEntity>)
+
+    @Query("DELETE FROM cached_calendar_events WHERE coupleId = :coupleId")
+    suspend fun clearCalendarEventsForCouple(coupleId: String)
+
+    @Transaction
+    suspend fun replaceCalendarEvents(coupleId: String, events: List<CachedCalendarEventEntity>) {
+        clearCalendarEventsForCouple(coupleId)
+        if (events.isNotEmpty()) insertCalendarEvents(events)
+    }
+
+    @Query("SELECT * FROM cached_virtual_dates WHERE coupleId = :coupleId ORDER BY scheduledAtEpochMs DESC")
+    fun observeVirtualDates(coupleId: String): Flow<List<CachedVirtualDateEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVirtualDates(dates: List<CachedVirtualDateEntity>)
+
+    @Query("DELETE FROM cached_virtual_dates WHERE coupleId = :coupleId")
+    suspend fun clearVirtualDatesForCouple(coupleId: String)
+
+    @Transaction
+    suspend fun replaceVirtualDates(coupleId: String, dates: List<CachedVirtualDateEntity>) {
+        clearVirtualDatesForCouple(coupleId)
+        if (dates.isNotEmpty()) insertVirtualDates(dates)
+    }
 }

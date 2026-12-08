@@ -6,8 +6,10 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.myworld.core.database.dao.HomeCacheDao
 import com.myworld.core.database.dao.MessageDao
+import com.myworld.core.database.entity.CachedCalendarEventEntity
 import com.myworld.core.database.entity.CachedCoupleEntity
 import com.myworld.core.database.entity.CachedMoodEntity
+import com.myworld.core.database.entity.CachedVirtualDateEntity
 import com.myworld.core.database.entity.LocalMessageEntity
 import com.myworld.core.database.entity.SyncCursorEntity
 
@@ -17,8 +19,10 @@ import com.myworld.core.database.entity.SyncCursorEntity
         SyncCursorEntity::class,
         CachedCoupleEntity::class,
         CachedMoodEntity::class,
+        CachedCalendarEventEntity::class,
+        CachedVirtualDateEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class MyWorldDatabase : RoomDatabase() {
@@ -72,6 +76,33 @@ abstract class MyWorldDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `local_messages` ADD COLUMN `durationMs` INTEGER")
                 db.execSQL("ALTER TABLE `local_messages` ADD COLUMN `uploadProgress` INTEGER")
                 db.execSQL("ALTER TABLE `local_messages` ADD COLUMN `stickerId` TEXT")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_calendar_events` (
+                        `id` TEXT NOT NULL,
+                        `coupleId` TEXT NOT NULL,
+                        `payloadJson` TEXT NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_virtual_dates` (
+                        `id` TEXT NOT NULL,
+                        `coupleId` TEXT NOT NULL,
+                        `payloadJson` TEXT NOT NULL,
+                        `scheduledAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
             }
         }
     }

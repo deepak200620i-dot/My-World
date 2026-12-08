@@ -213,7 +213,19 @@ private fun MyWorldShell(
             startDestination = TopDestination.HOME.route,
             modifier = Modifier.padding(innerPadding),
         ) {
-            composable(TopDestination.HOME.route) { HomeRoute() }
+            composable(TopDestination.HOME.route) {
+                HomeRoute(
+                    onOpenTogether = {
+                        navController.navigate(TopDestination.TOGETHER.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
+            }
             composable(TopDestination.CHAT.route) {
                 ChatRoute(
                     onStartAudioCall = { launchCallWithPermissions(CallType.AUDIO) },
@@ -221,7 +233,12 @@ private fun MyWorldShell(
                 )
             }
             composable(TopDestination.GAMES.route) { GamesRoute() }
-            composable(TopDestination.TOGETHER.route) { TogetherRoute() }
+            composable(TopDestination.TOGETHER.route) {
+                TogetherRoute(
+                    onStartAudioCall = { launchCallWithPermissions(CallType.AUDIO) },
+                    onStartVideoCall = { launchCallWithPermissions(CallType.VIDEO) },
+                )
+            }
             composable(TopDestination.SETTINGS.route) { SettingsRoute() }
         }
     }

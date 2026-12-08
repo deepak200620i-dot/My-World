@@ -1,6 +1,6 @@
 # Project Status — My World
 
-**Current Phase:** Milestone 5 Complete — Ready for Owner Review & Milestone 6 Approval  
+**Current Phase:** Milestone 6 Complete — Ready for Owner Review & Milestone 7 Approval  
 **App Package:** `com.myworld.app`  
 **Owner-Confirmed Scope:** Full Blueprint feature set in v1.0, delivered sequentially through M0 -> M9 vertical slices.
 
@@ -11,17 +11,12 @@
 - **Milestone 2 Complete:** Shared couple settings sync (`PATCH /settings` with optimistic `version`, `V3`), Love Clock + 6 themes, Mood Status + expiry, 5 Shared Chat themes, shared nicknames, Room v2 cache.
 - **Milestone 3 Complete:** Durable text chat (`V4`, Room v3 outbox, idempotent sequence, receipts, cursor sync, foreground STOMP WS, FCM wake-up, 10-min delete-for-everyone, privacy toggles, diagnostics).
 - **Milestone 4 Complete:** 200 MB S3 multipart uploads (`V5`), magic-byte MIME validation, EXIF-stripped photo compression, voice notes (AAC `.m4a`), curated stickers & favorites, Room v4.
-- **Milestone 5 Complete:**
-  - Backend `calling` (`CallService`, `CallController`, STOMP `/app/couples.{coupleId}.call.signal`, `TurnCredentialService` minting ephemeral HMAC-SHA1 TURN credentials, high-priority `CALL_RING` FCM wake-up, Flyway `V6`, `37/37` backend tests passing).
-  - Android `:feature:calling` (`WebRtcCallController` using `io.github.webrtc-sdk:android:150.7871.09` with lazy factory init, audio-only fallback, and `ConnectivityManager` network-handover ICE restart; `CallAudioController` for speaker/Bluetooth & cellular-call audio focus pauses; `ActiveCallForegroundService` + `NotificationCompat.CallStyle` incoming/ongoing actions; `ActiveCallOverlay` and Chat Call/Video triggers, `:app:assembleDebug` + `9/9` unit tests passing).
+- **Milestone 5 Complete:** WebRTC calling (`V6`, TURN credentials, STOMP signaling, high-priority `CALL_RING` FCM, `:feature:calling` Foreground Service + `CallStyle`, ICE restart handover).
+- **Milestone 6 Complete:**
+  - Backend `calendar/` (`CalendarService`, `VirtualDateService`, `CalendarAndDatesController`, `NotificationService.notifyCalendarUpdate`, Flyway `V7`, `42/42` backend unit tests passing).
+  - Android Love Calendar & Virtual Dates (`:core:model`, Room v5 `MIGRATION_4_5`, `:core:network` `TogetherRepository`, `:core:notifications` `WorkManagerCalendarReminderScheduler` respecting `CALENDAR` category & quiet hours, `:feature:home` `UpcomingTogetherCard`, `:feature:together` interactive activities/sketchpad/checklists/date log & explicit user-confirmed call triggers; `:app:assembleDebug` + `11/11` Android unit tests passing).
 
 ## Pending Milestones
-- **M6:** Love Calendar & Virtual Dates (Recurring Milestones, All-Day TZ Safety, Reminders, Virtual Date Planner/Activities).
-- **M2:** Home screen, Love Clock (+ themes), partner avatars, Mood Status, shared chat themes & nicknames.
-- **M3:** Durable text chat, Room outbox, idempotency, receipts, cursor sync, FCM wake-up, delete-for-everyone (<=10 min after seen).
-- **M4:** 200 MB multipart private uploads (photos, videos, voice notes, allowlisted files), curated stickers & licensed GIFs.
-- **M5:** WebRTC voice/video calls, TURN relay, foreground service & `CallStyle` notifications, handover recovery.
-- **M6:** Love Calendar (all-day timezone safety, annual recurrence, reminders) & Virtual Dates.
 - **M7:** Server-authoritative multiplayer games (Ludo, Chess, Snakes & Ladders, Checkers).
 - **M8:** In-game voice continuity & optional PiP/floating camera view with graceful fallback.
 - **M9:** Hardening, low-end device profiling, security review, Play Store `targetSdk 36` launch prep.

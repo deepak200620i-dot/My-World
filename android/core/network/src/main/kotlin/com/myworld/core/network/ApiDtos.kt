@@ -1,7 +1,11 @@
 package com.myworld.core.network
 
+import com.myworld.core.model.ActivityDeck
+import com.myworld.core.model.ActivityPrompt
 import com.myworld.core.model.CallSession
 import com.myworld.core.model.CallType
+import com.myworld.core.model.CalendarEvent
+import com.myworld.core.model.ChecklistItem
 import com.myworld.core.model.CoupleMember
 import com.myworld.core.model.CoupleSpace
 import com.myworld.core.model.CoupleStatus
@@ -15,9 +19,13 @@ import com.myworld.core.model.MoodStatus
 import com.myworld.core.model.NotificationPreference
 import com.myworld.core.model.PendingInviteSummary
 import com.myworld.core.model.PrivacySettings
+import com.myworld.core.model.RecurrenceRule
 import com.myworld.core.model.StickerItem
 import com.myworld.core.model.UpdateCoupleSettingsInput
 import com.myworld.core.model.UserProfile
+import com.myworld.core.model.VirtualDate
+import com.myworld.core.model.VirtualDateActivityType
+import com.myworld.core.model.VirtualDateStatus
 import kotlinx.serialization.Serializable
 
 data class BackendEndpointConfig(
@@ -450,6 +458,165 @@ data class RelayCallSignalRequestDto(
     val signalType: String,
     val payload: String? = null,
 )
+
+@Serializable
+data class CalendarEventDto(
+    val id: String,
+    val coupleId: String,
+    val creatorId: String,
+    val updatedBy: String? = null,
+    val title: String,
+    val description: String? = null,
+    val allDay: Boolean = false,
+    val localDate: String? = null,
+    val startAt: String? = null,
+    val endAt: String? = null,
+    val recurrenceRule: String = "NONE",
+    val reminderMinutesBefore: Int? = null,
+    val nextOccurrenceDate: String? = null,
+    val nextOccurrenceAt: String? = null,
+    val version: Long = 1L,
+    val createdAt: String,
+    val updatedAt: String,
+) {
+    fun toDomain() = CalendarEvent(
+        id = id,
+        coupleId = coupleId,
+        creatorId = creatorId,
+        updatedBy = updatedBy,
+        title = title,
+        description = description,
+        allDay = allDay,
+        localDate = localDate,
+        startAtIso = startAt,
+        endAtIso = endAt,
+        recurrenceRule = runCatching { RecurrenceRule.valueOf(recurrenceRule) }.getOrDefault(RecurrenceRule.NONE),
+        reminderMinutesBefore = reminderMinutesBefore,
+        nextOccurrenceDate = nextOccurrenceDate,
+        nextOccurrenceAtIso = nextOccurrenceAt,
+        version = version,
+        createdAtIso = createdAt,
+        updatedAtIso = updatedAt,
+    )
+}
+
+@Serializable
+data class CreateCalendarEventRequestDto(
+    val title: String,
+    val description: String? = null,
+    val allDay: Boolean = false,
+    val localDate: String? = null,
+    val startAt: String? = null,
+    val endAt: String? = null,
+    val recurrenceRule: String = "NONE",
+    val reminderMinutesBefore: Int? = null,
+    val timezone: String? = null,
+)
+
+@Serializable
+data class UpdateCalendarEventRequestDto(
+    val expectedVersion: Long,
+    val title: String? = null,
+    val description: String? = null,
+    val allDay: Boolean? = null,
+    val localDate: String? = null,
+    val startAt: String? = null,
+    val endAt: String? = null,
+    val recurrenceRule: String? = null,
+    val reminderMinutesBefore: Int? = null,
+    val clearReminder: Boolean = false,
+    val timezone: String? = null,
+)
+
+@Serializable
+data class ChecklistItemDto(
+    val id: String,
+    val label: String,
+    val checked: Boolean = false,
+) {
+    fun toDomain() = ChecklistItem(id = id, label = label, checked = checked)
+}
+
+@Serializable
+data class VirtualDateDto(
+    val id: String,
+    val coupleId: String,
+    val creatorId: String,
+    val updatedBy: String? = null,
+    val title: String,
+    val scheduledAt: String,
+    val activityType: String,
+    val description: String? = null,
+    val status: String = "PLANNED",
+    val checklistItems: List<ChecklistItemDto> = emptyList(),
+    val completedAt: String? = null,
+    val version: Long = 1L,
+    val createdAt: String,
+    val updatedAt: String,
+) {
+    fun toDomain() = VirtualDate(
+        id = id,
+        coupleId = coupleId,
+        creatorId = creatorId,
+        updatedBy = updatedBy,
+        title = title,
+        scheduledAtIso = scheduledAt,
+        activityType = runCatching { VirtualDateActivityType.valueOf(activityType) }
+            .getOrDefault(VirtualDateActivityType.CONVERSATION_PROMPTS),
+        description = description,
+        status = runCatching { VirtualDateStatus.valueOf(status) }.getOrDefault(VirtualDateStatus.PLANNED),
+        checklistItems = checklistItems.map { it.toDomain() },
+        completedAtIso = completedAt,
+        version = version,
+        createdAtIso = createdAt,
+        updatedAtIso = updatedAt,
+    )
+}
+
+@Serializable
+data class CreateVirtualDateRequestDto(
+    val title: String,
+    val scheduledAt: String,
+    val activityType: String,
+    val description: String? = null,
+    val checklistItems: List<ChecklistItemDto>? = null,
+)
+
+@Serializable
+data class UpdateVirtualDateRequestDto(
+    val expectedVersion: Long,
+    val title: String? = null,
+    val scheduledAt: String? = null,
+    val activityType: String? = null,
+    val description: String? = null,
+    val checklistItems: List<ChecklistItemDto>? = null,
+)
+
+@Serializable
+data class ActivityPromptDto(
+    val id: String,
+    val prompt: String,
+    val followUp: String? = null,
+    val options: List<String> = emptyList(),
+) {
+    fun toDomain() = ActivityPrompt(id = id, prompt = prompt, followUp = followUp, options = options)
+}
+
+@Serializable
+data class ActivityDeckDto(
+    val activityType: String,
+    val title: String,
+    val subtitle: String,
+    val items: List<ActivityPromptDto> = emptyList(),
+) {
+    fun toDomain() = ActivityDeck(
+        activityType = runCatching { VirtualDateActivityType.valueOf(activityType) }
+            .getOrDefault(VirtualDateActivityType.CONVERSATION_PROMPTS),
+        title = title,
+        subtitle = subtitle,
+        items = items.map { it.toDomain() },
+    )
+}
 
 class ApiException(
     val httpStatus: Int,
