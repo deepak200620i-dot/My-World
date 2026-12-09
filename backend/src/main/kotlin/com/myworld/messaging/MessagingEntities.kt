@@ -12,6 +12,8 @@ import org.springframework.data.jpa.repository.Query
 import java.io.Serializable
 import java.time.Instant
 import java.util.UUID
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 
 @Entity
 @Table(name = "conversation_messages")
@@ -34,6 +36,7 @@ class ConversationMessageEntity(
     val replyToMessageId: UUID? = null,
     @Column(name = "media_object_id")
     val mediaObjectId: UUID? = null,
+    @field:JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "metadata_json")
     var metadataJson: String? = null,
     @Column(name = "created_at", nullable = false)
