@@ -1,11 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
-    <!-- Debug-only cleartext exception for local Android emulator -> host loopback -->
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="true">10.0.2.2</domain>
-        <domain includeSubdomains="true">localhost</domain>
-        <domain includeSubdomains="true">127.0.0.1</domain>
-        <domain includeSubdomains="true">192.168.1.18</domain>
-    </domain-config>
+    <!-- Debug-only cleartext exception so LAN Wi-Fi IPs and local MinIO/backend HTTP work across DHCP changes. Release enforces HTTPS via src/main/res/xml/network_security_config.xml. -->
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>
