@@ -2,7 +2,16 @@
 
 **Working Repo:** `c:\Users\sonli gupta\Desktop\My World`  
 **Canonical Specification:** `Couple_Companion_Project_Blueprint.docx`  
-**Last Updated:** 2026-12-08
+**Last Updated:** 2026-12-12
+
+---
+
+## Post-M9 Two-Device QA Fix Pass (COMPLETE)
+
+- Resolved incoming call `CallStyle` crash loop (`USE_FULL_SCREEN_INTENT`, `setFullScreenIntent`, `setOngoing(true)`, `CallNotificationHelper` fallback, callee permission prompt before `acceptIncomingCall`, Activity-based Answer action, `"open_tab"` routing, `collect` instead of `collectLatest`).
+- Added `CallRingtoneController`, `InAppSoundEffectPlayer`, audio-enabled `*_v2` notification channels, WebSocket chime/alert triggers in `SessionViewModel`, and `Test Sound & Alert` button in Settings.
+- Modernized UI/UX: adaptive vector app launcher icon, monochrome status-bar icon, `MyWorldTypography` + `MyWorldShapes`, pulsing `PartnerAvatar`, circular call control pads in `CallingScreens`, Material Rounded icons and animations across all screens, and 15×15 cross-shaped 2D `LudoBoardView`.
+- Verified: Android unit tests (`29/29` executions passing across 8 modules), `:app:assembleDebug` (`116,957,093` bytes), and `:app:assembleRelease` (`53,294,760` bytes, `lintVitalRelease` clean). See `ISSUE_AND_ROOT_CAUSE_REPORT.md`.
 
 ---
 

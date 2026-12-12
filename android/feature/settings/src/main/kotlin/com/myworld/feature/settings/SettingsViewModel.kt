@@ -81,6 +81,20 @@ class SettingsViewModel @Inject constructor(
         _uiState.update { it.copy(displayNameInput = value.take(80), statusMessage = null, errorMessage = null) }
     }
 
+    fun sendTestNotification() {
+        val posted = notificationDiagnostics.sendTestNotification()
+        _uiState.update {
+            if (posted) {
+                it.copy(statusMessage = "Test sound & notification sent!", errorMessage = null)
+            } else {
+                it.copy(
+                    statusMessage = "Played chime; enable notification permission for heads-up banners.",
+                    errorMessage = null,
+                )
+            }
+        }
+    }
+
     fun saveDisplayName() {
         val name = _uiState.value.displayNameInput.trim()
         if (name.isEmpty() || _uiState.value.isBusy) return

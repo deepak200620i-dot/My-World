@@ -3,6 +3,7 @@ package com.myworld.app
 import android.Manifest
 import android.app.AppOpsManager
 import android.app.PictureInPictureParams
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
@@ -15,17 +16,27 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Games
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -49,14 +60,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.myworld.core.designsystem.theme.MyWorldTheme
+import com.myworld.core.model.ActiveCallState
 import com.myworld.core.model.AppSessionState
 import com.myworld.core.model.CallDisplayMode
 import com.myworld.core.model.CallPhase
 import com.myworld.core.model.CallPipPolicy
 import com.myworld.core.model.CallType
+import com.myworld.core.notifications.InAppSoundEffectPlayer
 import com.myworld.feature.auth.AuthRoute
 import com.myworld.feature.auth.CoupleLinkingRoute
 import com.myworld.feature.calling.ActiveCallOverlay
+import com.myworld.feature.calling.CallNotificationHelper
 import com.myworld.feature.chat.ChatRoute
 import com.myworld.feature.games.GamesRoute
 import com.myworld.feature.home.HomeRoute
@@ -68,19 +82,44 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     private val sessionViewModel: SessionViewModel by viewModels()
+    private val pendingOpenTab = mutableStateOf<String?>(null)
+    private val pendingAnswerFromNotification = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        consumeIntentExtras(intent)
         val supportsPip = supportsSystemPip()
         setContent {
             MyWorldTheme {
                 MyWorldRoot(
                     sessionViewModel = sessionViewModel,
                     supportsSystemPip = supportsPip,
+                    pendingOpenTab = pendingOpenTab.value,
+                    onOpenTabConsumed = { pendingOpenTab.value = null },
+                    pendingAnswerFromNotification = pendingAnswerFromNotification.value,
+                    onAnswerFromNotificationConsumed = { pendingAnswerFromNotification.value = false },
                     onEnterSystemPip = ::enterSystemPipIfEligible,
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeIntentExtras(intent)
+    }
+
+    private fun consumeIntentExtras(intent: Intent?) {
+        intent ?: return
+        intent.getStringExtra(InAppSoundEffectPlayer.EXTRA_OPEN_TAB)?.takeIf { it.isNotBlank() }?.let { tab ->
+            pendingOpenTab.value = tab
+            intent.removeExtra(InAppSoundEffectPlayer.EXTRA_OPEN_TAB)
+        }
+        if (intent.getStringExtra(CallNotificationHelper.EXTRA_CALL_ACTION) == CallNotificationHelper.EXTRA_CALL_ACTION_ANSWER) {
+            pendingAnswerFromNotification.value = true
+            intent.removeExtra(CallNotificationHelper.EXTRA_CALL_ACTION)
         }
     }
 
@@ -149,50 +188,105 @@ class MainActivity : ComponentActivity() {
 private fun MyWorldRoot(
     sessionViewModel: SessionViewModel,
     supportsSystemPip: Boolean,
+    pendingOpenTab: String?,
+    onOpenTabConsumed: () -> Unit,
+    pendingAnswerFromNotification: Boolean,
+    onAnswerFromNotificationConsumed: () -> Unit,
     onEnterSystemPip: () -> Unit,
 ) {
     val session by sessionViewModel.sessionState.collectAsStateWithLifecycle()
     val callState by sessionViewModel.callState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
-    when (val current = session) {
-        AppSessionState.Loading -> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+    var awaitingIncomingAcceptPermission by remember { mutableStateOf(false) }
+    val incomingAcceptPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+        onResult = { results ->
+            if (!awaitingIncomingAcceptPermission) return@rememberLauncherForActivityResult
+            awaitingIncomingAcceptPermission = false
+            val hasAudio = results[Manifest.permission.RECORD_AUDIO] == true ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            if (hasAudio) {
+                sessionViewModel.callController.acceptIncomingCall()
+            }
+        },
+    )
+
+    fun launchAcceptCallWithPermissions(state: ActiveCallState) {
+        val needed = buildList {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                add(Manifest.permission.RECORD_AUDIO)
+            }
+            if (state.isVideoEnabled &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+            ) {
+                add(Manifest.permission.CAMERA)
             }
         }
-        AppSessionState.SignedOut -> AuthRoute()
-        is AppSessionState.NeedsCoupleLinking -> CoupleLinkingRoute(session = current)
-        is AppSessionState.Linked -> {
-            RequestNotificationPermissionOnce()
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (callState.displayMode != CallDisplayMode.SYSTEM_PIP || callState.phase == CallPhase.IDLE) {
-                    MyWorldShell(
-                        sessionViewModel = sessionViewModel,
-                        supportsSystemPip = supportsSystemPip,
-                        onEnterSystemPip = onEnterSystemPip,
-                    )
+        if (needed.isEmpty()) {
+            sessionViewModel.callController.acceptIncomingCall()
+        } else {
+            awaitingIncomingAcceptPermission = true
+            incomingAcceptPermLauncher.launch(needed.toTypedArray())
+        }
+    }
+
+    LaunchedEffect(pendingAnswerFromNotification, callState.phase) {
+        if (pendingAnswerFromNotification && callState.phase == CallPhase.INCOMING_RINGING) {
+            onAnswerFromNotificationConsumed()
+            launchAcceptCallWithPermissions(callState)
+        } else if (pendingAnswerFromNotification && callState.phase != CallPhase.IDLE) {
+            onAnswerFromNotificationConsumed()
+        }
+    }
+
+    AnimatedContent(
+        targetState = session,
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        label = "session_root_transition",
+    ) { current ->
+        when (current) {
+            AppSessionState.Loading -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
                 }
-                if (callState.phase != CallPhase.IDLE) {
-                    ActiveCallOverlay(
-                        callState = callState,
-                        eglContextProvider = sessionViewModel.callController::getEglContext,
-                        onAttachSinks = sessionViewModel.callController::attachVideoSinks,
-                        onAccept = sessionViewModel.callController::acceptIncomingCall,
-                        onReject = sessionViewModel.callController::rejectIncomingCall,
-                        onEnd = sessionViewModel.callController::endActiveCall,
-                        onToggleMute = sessionViewModel.callController::toggleMute,
-                        onToggleSpeaker = sessionViewModel.callController::toggleSpeaker,
-                        onToggleCamera = sessionViewModel.callController::toggleCamera,
-                        onSwitchCamera = sessionViewModel.callController::switchCamera,
-                        onMinimizeToFloating = {
-                            sessionViewModel.callController.setDisplayMode(CallDisplayMode.IN_APP_FLOATING)
-                        },
-                        onExpandFromFloating = {
-                            sessionViewModel.callController.setDisplayMode(CallDisplayMode.FULL_SCREEN)
-                        },
-                        onEnterSystemPip = onEnterSystemPip,
-                        supportsSystemPip = supportsSystemPip,
-                    )
+            }
+            AppSessionState.SignedOut -> AuthRoute()
+            is AppSessionState.NeedsCoupleLinking -> CoupleLinkingRoute(session = current)
+            is AppSessionState.Linked -> {
+                RequestNotificationPermissionOnce()
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (callState.displayMode != CallDisplayMode.SYSTEM_PIP || callState.phase == CallPhase.IDLE) {
+                        MyWorldShell(
+                            sessionViewModel = sessionViewModel,
+                            supportsSystemPip = supportsSystemPip,
+                            pendingOpenTab = pendingOpenTab,
+                            onOpenTabConsumed = onOpenTabConsumed,
+                            onEnterSystemPip = onEnterSystemPip,
+                        )
+                    }
+                    if (callState.phase != CallPhase.IDLE) {
+                        ActiveCallOverlay(
+                            callState = callState,
+                            eglContextProvider = sessionViewModel.callController::getEglContext,
+                            onAttachSinks = sessionViewModel.callController::attachVideoSinks,
+                            onAccept = { launchAcceptCallWithPermissions(callState) },
+                            onReject = sessionViewModel.callController::rejectIncomingCall,
+                            onEnd = sessionViewModel.callController::endActiveCall,
+                            onToggleMute = sessionViewModel.callController::toggleMute,
+                            onToggleSpeaker = sessionViewModel.callController::toggleSpeaker,
+                            onToggleCamera = sessionViewModel.callController::toggleCamera,
+                            onSwitchCamera = sessionViewModel.callController::switchCamera,
+                            onMinimizeToFloating = {
+                                sessionViewModel.callController.setDisplayMode(CallDisplayMode.IN_APP_FLOATING)
+                            },
+                            onExpandFromFloating = {
+                                sessionViewModel.callController.setDisplayMode(CallDisplayMode.FULL_SCREEN)
+                            },
+                            onEnterSystemPip = onEnterSystemPip,
+                            supportsSystemPip = supportsSystemPip,
+                        )
+                    }
                 }
             }
         }
@@ -225,19 +319,22 @@ private fun RequestNotificationPermissionOnce() {
 private enum class TopDestination(
     val route: String,
     val label: String,
-    val icon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val selectedIcon: ImageVector,
 ) {
-    HOME("home", "Home", Icons.Outlined.FavoriteBorder),
-    CHAT("chat", "Chat", Icons.Outlined.ChatBubbleOutline),
-    GAMES("games", "Games", Icons.Outlined.Games),
-    TOGETHER("together", "Together", Icons.Outlined.Event),
-    SETTINGS("settings", "Settings", Icons.Outlined.Settings),
+    HOME("home", "Home", Icons.Outlined.FavoriteBorder, Icons.Filled.Favorite),
+    CHAT("chat", "Chat", Icons.Outlined.ChatBubbleOutline, Icons.Filled.ChatBubble),
+    GAMES("games", "Games", Icons.Outlined.SportsEsports, Icons.Filled.SportsEsports),
+    TOGETHER("together", "Together", Icons.Outlined.Event, Icons.Filled.Event),
+    SETTINGS("settings", "Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
 }
 
 @Composable
 private fun MyWorldShell(
     sessionViewModel: SessionViewModel,
     supportsSystemPip: Boolean,
+    pendingOpenTab: String?,
+    onOpenTabConsumed: () -> Unit,
     onEnterSystemPip: () -> Unit,
 ) {
     val navController = rememberNavController()
@@ -245,6 +342,20 @@ private fun MyWorldShell(
     val currentDestination = backStackEntry?.destination
     val context = LocalContext.current
     val callState by sessionViewModel.callState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(pendingOpenTab) {
+        val target = TopDestination.entries.firstOrNull { it.route.equals(pendingOpenTab, ignoreCase = true) }
+        if (target != null) {
+            navController.navigate(target.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+            onOpenTabConsumed()
+        }
+    }
 
     var pendingCallRequest by remember { mutableStateOf<Pair<CallType, CallDisplayMode>?>(null) }
     val callPermLauncher = rememberLauncherForActivityResult(
@@ -284,7 +395,9 @@ private fun MyWorldShell(
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+            ) {
                 TopDestination.entries.forEach { dest ->
                     val selected = currentDestination?.hierarchy?.any { it.route == dest.route } == true
                     NavigationBarItem(
@@ -298,7 +411,12 @@ private fun MyWorldShell(
                                 restoreState = true
                             }
                         },
-                        icon = { Icon(imageVector = dest.icon, contentDescription = dest.label) },
+                        icon = {
+                            Icon(
+                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                contentDescription = dest.label,
+                            )
+                        },
                         label = { Text(dest.label) },
                     )
                 }
@@ -309,6 +427,8 @@ private fun MyWorldShell(
             navController = navController,
             startDestination = TopDestination.HOME.route,
             modifier = Modifier.padding(innerPadding),
+            enterTransition = { fadeIn() },
+            exitTransition = { fadeOut() },
         ) {
             composable(TopDestination.HOME.route) {
                 HomeRoute(

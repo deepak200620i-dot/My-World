@@ -1,5 +1,11 @@
 package com.myworld.feature.calling
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -14,14 +20,26 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.Cameraswitch
+import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.VideocamOff
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,10 +52,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -279,27 +300,38 @@ private fun InAppFloatingCallBubble(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = onToggleMute) {
-                        Text(if (callState.isMuted) "Unmute" else "Mute", color = Color.White)
+                    IconButton(onClick = onToggleMute) {
+                        Icon(
+                            imageVector = if (callState.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                            contentDescription = if (callState.isMuted) "Unmute" else "Mute",
+                            tint = if (callState.isMuted) Color(0xFFFFB4AB) else Color.White,
+                        )
                     }
-                    TextButton(onClick = onExpand) {
-                        Text("Expand", color = Color.White)
+                    IconButton(onClick = onExpand) {
+                        Icon(
+                            imageVector = Icons.Rounded.OpenInFull,
+                            contentDescription = "Expand",
+                            tint = Color.White,
+                        )
                     }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
                     if (supportsSystemPip && (callState.isVideoEnabled || callState.hasRemoteVideoTrack) && !callState.isAudioOnlyFallback) {
-                        TextButton(onClick = onEnterSystemPip) {
-                            Text("PiP", color = Color.White)
+                        IconButton(onClick = onEnterSystemPip) {
+                            Icon(
+                                imageVector = Icons.Rounded.PictureInPictureAlt,
+                                contentDescription = "Picture in picture",
+                                tint = Color.White,
+                            )
                         }
                     }
-                    TextButton(onClick = onEnd) {
-                        Text("End", color = MaterialTheme.colorScheme.error)
+                    IconButton(onClick = onEnd) {
+                        Icon(
+                            imageVector = Icons.Rounded.CallEnd,
+                            contentDescription = "End call",
+                            tint = Color(0xFFFF6B6B),
+                        )
                     }
                 }
             }
@@ -327,9 +359,17 @@ private fun FullScreenCallOverlay(
 ) {
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = Color(0xFF141118),
+        color = Color(0xFF140D16),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF2B1528), Color(0xFF19101D), Color(0xFF100B13)),
+                    ),
+                ),
+        ) {
             if (callState.isVideoEnabled && callState.phase == CallPhase.ACTIVE && !callState.isAudioOnlyFallback) {
                 val eglCtx = remember { eglContextProvider() }
                 val remoteRenderer = remember { mutableListOf<SurfaceViewRenderer>() }
@@ -409,7 +449,12 @@ private fun FullScreenCallOverlay(
                             imageUrl = null,
                             backgroundColor = MaterialTheme.colorScheme.primary,
                             contentColor = Color.White,
-                            size = 88.dp,
+                            size = 96.dp,
+                            isActivePulse = callState.phase in setOf(
+                                CallPhase.INCOMING_RINGING,
+                                CallPhase.OUTGOING_RINGING,
+                                CallPhase.CONNECTING,
+                            ),
                         )
                     }
                     Text(
@@ -418,11 +463,16 @@ private fun FullScreenCallOverlay(
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                     )
-                    Text(
-                        text = formatCallStatus(callState, elapsedSec),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = Color.White.copy(alpha = 0.85f),
-                    )
+                    AnimatedContent(
+                        targetState = formatCallStatus(callState, elapsedSec),
+                        label = "call_status_transition",
+                    ) { status ->
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
+                    }
                     if (callState.isAudioOnlyFallback) {
                         Text(
                             text = callState.fallbackBanner ?: "Audio-only fallback active",
@@ -434,57 +484,122 @@ private fun FullScreenCallOverlay(
 
                 if (callState.phase == CallPhase.INCOMING_RINGING) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 20.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Button(
+                        CallRoundActionButton(
+                            icon = Icons.Rounded.CallEnd,
+                            label = "Decline",
+                            containerColor = Color(0xFFE53935),
+                            contentColor = Color.White,
+                            size = 68.dp,
                             onClick = onReject,
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                        ) { Text("Decline") }
-                        Button(
+                        )
+                        CallRoundActionButton(
+                            icon = Icons.Rounded.Call,
+                            label = "Answer",
+                            containerColor = Color(0xFF2E9D63),
+                            contentColor = Color.White,
+                            size = 68.dp,
                             onClick = onAccept,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E9D63)),
-                        ) { Text("Answer") }
+                        )
                     }
                 } else {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(24.dp))
                                 .background(Color.White.copy(alpha = 0.1f))
-                                .padding(12.dp),
+                                .padding(horizontal = 12.dp, vertical = 14.dp),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            OutlinedButton(onClick = onToggleMute) {
-                                Text(if (callState.isMuted) "Unmute" else "Mute", color = Color.White)
-                            }
-                            OutlinedButton(onClick = onToggleSpeaker) {
-                                Text(if (callState.isSpeakerOn) "Speaker" else "Earpiece", color = Color.White)
-                            }
-                            OutlinedButton(onClick = onToggleCamera) {
-                                Text(if (callState.isVideoEnabled) "Cam Off" else "Cam On", color = Color.White)
-                            }
+                            CallRoundActionButton(
+                                icon = if (callState.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                                label = if (callState.isMuted) "Unmute" else "Mute",
+                                containerColor = if (callState.isMuted) Color.White else Color.White.copy(alpha = 0.16f),
+                                contentColor = if (callState.isMuted) Color(0xFF1D1520) else Color.White,
+                                onClick = onToggleMute,
+                            )
+                            CallRoundActionButton(
+                                icon = if (callState.isSpeakerOn) Icons.Rounded.VolumeUp else Icons.Rounded.Hearing,
+                                label = if (callState.isSpeakerOn) "Speaker" else "Earpiece",
+                                containerColor = if (callState.isSpeakerOn) Color.White else Color.White.copy(alpha = 0.16f),
+                                contentColor = if (callState.isSpeakerOn) Color(0xFF1D1520) else Color.White,
+                                onClick = onToggleSpeaker,
+                            )
+                            CallRoundActionButton(
+                                icon = if (callState.isVideoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                                label = if (callState.isVideoEnabled) "Cam On" else "Cam Off",
+                                containerColor = if (callState.isVideoEnabled) Color.White else Color.White.copy(alpha = 0.16f),
+                                contentColor = if (callState.isVideoEnabled) Color(0xFF1D1520) else Color.White,
+                                onClick = onToggleCamera,
+                            )
                             if (callState.isVideoEnabled) {
-                                OutlinedButton(onClick = onSwitchCamera) {
-                                    Text("Flip", color = Color.White)
-                                }
+                                CallRoundActionButton(
+                                    icon = Icons.Rounded.Cameraswitch,
+                                    label = "Flip",
+                                    containerColor = Color.White.copy(alpha = 0.16f),
+                                    contentColor = Color.White,
+                                    onClick = onSwitchCamera,
+                                )
                             }
                         }
-                        Button(
+                        CallRoundActionButton(
+                            icon = Icons.Rounded.CallEnd,
+                            label = "End Call",
+                            containerColor = Color(0xFFE53935),
+                            contentColor = Color.White,
+                            size = 64.dp,
                             onClick = onEnd,
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("End Call")
-                        }
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CallRoundActionButton(
+    icon: ImageVector,
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    size: Dp = 54.dp,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = containerColor,
+            modifier = Modifier.size(size),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = contentColor,
+                    modifier = Modifier.size(size * 0.48f),
+                )
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.9f),
+        )
     }
 }
 

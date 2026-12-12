@@ -75,6 +75,7 @@ class WebRtcCallController @Inject constructor(
     private val sessionRepository: SessionRepository,
     private val webSocketClient: ChatWebSocketClient,
     private val audioController: CallAudioController,
+    private val ringtoneController: CallRingtoneController,
     private val json: Json,
     dispatchers: DispatcherProvider,
 ) {
@@ -101,7 +102,7 @@ class WebRtcCallController @Inject constructor(
 
     init {
         scope.launch {
-            webSocketClient.events.collectLatest { event ->
+            webSocketClient.events.collect { event ->
                 if (event is CoupleRealtimeEvent.CallSignal) {
                     handleIncomingSignal(event)
                 }
@@ -172,6 +173,7 @@ class WebRtcCallController @Inject constructor(
             ?: "Partner"
 
         scope.launch {
+            ringtoneController.startOutgoingRingback()
             _callState.value = ActiveCallState(
                 phase = CallPhase.OUTGOING_RINGING,
                 partnerName = partnerName,
@@ -188,6 +190,7 @@ class WebRtcCallController @Inject constructor(
                     ActiveCallForegroundService.start(context, partnerName, withCamera = _callState.value.isVideoEnabled)
                 }
                 .onFailure { err ->
+                    ringtoneController.stopAll()
                     _callState.value = ActiveCallState(
                         phase = CallPhase.IDLE,
                         errorMessage = if (err is ApiException) err.message else "Unable to start call",
@@ -197,9 +200,16 @@ class WebRtcCallController @Inject constructor(
     }
 
     fun onIncomingPushCall(coupleId: String, callId: String, partnerName: String, callType: CallType) {
-        if (_callState.value.phase != CallPhase.IDLE) return
+        val current = _callState.value
+        if (current.phase != CallPhase.IDLE) {
+            if (current.session?.id == callId && current.phase == CallPhase.INCOMING_RINGING) {
+                return
+            }
+            return
+        }
         val linked = sessionRepository.state.value as? AppSessionState.Linked ?: return
         if (linked.couple.id != coupleId) return
+        val safeName = CallNotificationHelper.safePartnerName(partnerName)
         _callState.value = ActiveCallState(
             phase = CallPhase.INCOMING_RINGING,
             session = CallSession(
@@ -210,29 +220,57 @@ class WebRtcCallController @Inject constructor(
                 callType = callType,
                 status = "RINGING",
             ),
-            partnerName = partnerName,
+            partnerName = safeName,
             isVideoEnabled = callType == CallType.VIDEO,
             isSpeakerOn = callType == CallType.VIDEO,
         )
-        CallNotificationHelper.showIncomingNotification(context, partnerName, callType == CallType.VIDEO)
+        ringtoneController.startIncomingRingtone()
+        CallNotificationHelper.showIncomingNotification(context, safeName, callType == CallType.VIDEO)
     }
 
     fun acceptIncomingCall() {
-        val session = _callState.value.session ?: return
-        if (_callState.value.phase != CallPhase.INCOMING_RINGING) return
+        val current = _callState.value
+        val session = current.session ?: return
+        if (current.phase != CallPhase.INCOMING_RINGING) return
+        ringtoneController.stopAll()
         CallNotificationHelper.dismiss(context)
+
+        if (!hasPermission(Manifest.permission.RECORD_AUDIO)) {
+            _callState.update {
+                it.copy(errorMessage = "Allow microphone permission to answer the call")
+            }
+            return
+        }
+
+        val canUseVideo = current.isVideoEnabled && hasPermission(Manifest.permission.CAMERA)
+        val fallbackNote = if (current.isVideoEnabled && !canUseVideo) {
+            "Camera permission denied — continuing voice call"
+        } else {
+            null
+        }
+
         scope.launch {
-            _callState.update { it.copy(phase = CallPhase.CONNECTING) }
+            _callState.update {
+                it.copy(
+                    phase = CallPhase.CONNECTING,
+                    isVideoEnabled = canUseVideo,
+                    isAudioOnlyFallback = current.isVideoEnabled && !canUseVideo,
+                    fallbackBanner = fallbackNote,
+                    errorMessage = null,
+                )
+            }
             runCatching { api.answerCall(session.coupleId, session.id) }
                 .onSuccess { resp ->
                     isCallerSide = false
-                    val activeSession = resp.session.toDomain()
+                    val activeSession = resp.session.toDomain().let { serverSession ->
+                        if (canUseVideo) serverSession else serverSession.copy(callType = CallType.AUDIO)
+                    }
                     _callState.update { it.copy(session = activeSession) }
                     preparePeerAndTracks(activeSession, resp.iceServers.map { it.toDomain() })
                     ActiveCallForegroundService.start(
                         context,
                         _callState.value.partnerName,
-                        withCamera = _callState.value.isVideoEnabled,
+                        withCamera = canUseVideo,
                     )
                 }
                 .onFailure { err ->
@@ -328,6 +366,7 @@ class WebRtcCallController @Inject constructor(
             }
             "ACCEPT" -> {
                 if (_callState.value.session?.id == event.callId && isCallerSide) {
+                    ringtoneController.stopAll()
                     _callState.update { it.copy(phase = CallPhase.CONNECTING) }
                     createAndSendOffer()
                 }
@@ -409,11 +448,14 @@ class WebRtcCallController @Inject constructor(
                     when (newState) {
                         PeerConnection.IceConnectionState.CONNECTED,
                         PeerConnection.IceConnectionState.COMPLETED,
-                        -> _callState.update {
-                            it.copy(
-                                phase = CallPhase.ACTIVE,
-                                startedElapsedMs = if (it.startedElapsedMs == 0L) System.currentTimeMillis() else it.startedElapsedMs,
-                            )
+                        -> {
+                            ringtoneController.stopAll()
+                            _callState.update {
+                                it.copy(
+                                    phase = CallPhase.ACTIVE,
+                                    startedElapsedMs = if (it.startedElapsedMs == 0L) System.currentTimeMillis() else it.startedElapsedMs,
+                                )
+                            }
                         }
                         PeerConnection.IceConnectionState.DISCONNECTED ->
                             _callState.update { it.copy(phase = CallPhase.RECONNECTING) }
@@ -584,6 +626,8 @@ class WebRtcCallController @Inject constructor(
     }
 
     private fun cleanupCallState(error: String? = null) {
+        ringtoneController.stopAll()
+        CallNotificationHelper.dismiss(context)
         unregisterHandoverCallback()
         audioController.release()
         ActiveCallForegroundService.stop(context)

@@ -7,6 +7,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,9 +33,26 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Photo
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -155,6 +174,7 @@ fun ChatRoute(
                         backgroundColor = palette.sentBubble,
                         contentColor = palette.onSentBubble,
                         size = 40.dp,
+                        isActivePulse = wsState == WsConnectionState.CONNECTED,
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
@@ -177,18 +197,34 @@ fun ChatRoute(
                         )
                     }
                 }
-                Row {
-                    TextButton(onClick = onStartAudioCall) {
-                        Text("Call", color = palette.onHeader)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onStartAudioCall) {
+                        Icon(
+                            imageVector = Icons.Rounded.Call,
+                            contentDescription = "Voice Call",
+                            tint = palette.onHeader,
+                        )
                     }
-                    TextButton(onClick = onStartVideoCall) {
-                        Text("Video", color = palette.onHeader)
+                    IconButton(onClick = onStartVideoCall) {
+                        Icon(
+                            imageVector = Icons.Rounded.Videocam,
+                            contentDescription = "Video Call",
+                            tint = palette.onHeader,
+                        )
                     }
-                    TextButton(onClick = viewModel::openNicknameDialog) {
-                        Text("Names", color = palette.onHeader)
+                    IconButton(onClick = viewModel::openNicknameDialog) {
+                        Icon(
+                            imageVector = Icons.Rounded.Badge,
+                            contentDescription = "Nicknames",
+                            tint = palette.onHeader,
+                        )
                     }
-                    TextButton(onClick = viewModel::openThemePicker) {
-                        Text("Theme", color = palette.onHeader)
+                    IconButton(onClick = viewModel::openThemePicker) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = "Chat Theme",
+                            tint = palette.onHeader,
+                        )
                     }
                 }
             }
@@ -286,24 +322,40 @@ fun ChatRoute(
             }
         }
 
-        if (uiState.attachTrayOpen) {
+        AnimatedVisibility(visible = uiState.attachTrayOpen) {
             Surface(tonalElevation = 3.dp) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     TextButton(onClick = {
                         photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }) { Text("Photo") }
+                    }) {
+                        Icon(Icons.Rounded.Photo, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Photo")
+                    }
                     TextButton(onClick = {
                         videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                    }) { Text("Video") }
+                    }) {
+                        Icon(Icons.Rounded.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Video")
+                    }
                     TextButton(onClick = {
                         filePicker.launch(arrayOf("application/pdf", "text/plain"))
-                    }) { Text("File") }
-                    TextButton(onClick = viewModel::openStickerPicker) { Text("Stickers") }
+                    }) {
+                        Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("File")
+                    }
+                    TextButton(onClick = viewModel::openStickerPicker) {
+                        Icon(Icons.Rounded.EmojiEmotions, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Stickers")
+                    }
                 }
             }
         }
@@ -358,18 +410,22 @@ fun ChatRoute(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    TextButton(onClick = viewModel::toggleAttachTray) {
-                        Text("+")
+                    IconButton(onClick = viewModel::toggleAttachTray) {
+                        Icon(
+                            imageVector = if (uiState.attachTrayOpen) Icons.Rounded.Close else Icons.Rounded.Add,
+                            contentDescription = "Attachments",
+                        )
                     }
                     OutlinedTextField(
                         value = uiState.draftText,
                         onValueChange = viewModel::onDraftChanged,
                         placeholder = { Text("Message...") },
                         maxLines = 4,
+                        shape = RoundedCornerShape(24.dp),
                         modifier = Modifier.weight(1f),
                     )
                     if (uiState.draftText.isBlank()) {
-                        OutlinedButton(onClick = {
+                        FilledTonalIconButton(onClick = {
                             val granted = ContextCompat.checkSelfPermission(
                                 context,
                                 Manifest.permission.RECORD_AUDIO,
@@ -380,11 +436,11 @@ fun ChatRoute(
                                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         }) {
-                            Text("Mic")
+                            Icon(imageVector = Icons.Rounded.Mic, contentDescription = "Voice note")
                         }
                     } else {
-                        Button(onClick = viewModel::sendDraft) {
-                            Text("Send")
+                        FilledIconButton(onClick = viewModel::sendDraft) {
+                            Icon(imageVector = Icons.AutoMirrored.Rounded.Send, contentDescription = "Send message")
                         }
                     }
                 }

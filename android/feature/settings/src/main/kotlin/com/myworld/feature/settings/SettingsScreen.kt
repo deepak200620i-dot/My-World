@@ -161,7 +161,7 @@ fun SettingsRoute(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text("Sync & Notification Diagnostics", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -186,13 +186,16 @@ fun SettingsRoute(
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = viewModel::sendTestNotification) {
+                            Text("Test Sound & Alert")
+                        }
                         OutlinedButton(onClick = {
                             val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                                 putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                             }
                             context.startActivity(intent)
                         }) {
-                            Text("Notification Settings")
+                            Text("App Settings")
                         }
                         TextButton(onClick = viewModel::refreshDiagnosticsAndPreferences) {
                             Text("Refresh")

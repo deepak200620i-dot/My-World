@@ -1,5 +1,6 @@
 package com.myworld.feature.together
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,17 +16,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -114,12 +122,24 @@ fun TogetherRoute(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Together",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Favorite,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = "Together",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             TextButton(onClick = viewModel::refreshAll, enabled = !uiState.isSyncing) {
+                Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text("Sync")
             }
         }
@@ -148,23 +168,25 @@ fun TogetherRoute(
             }
         }
 
-        when (uiState.selectedSection) {
-            TogetherSection.CALENDAR -> CalendarSection(
-                events = events,
-                onAddEvent = viewModel::openCreateCalendarDialog,
-                onEditEvent = viewModel::openEditCalendarDialog,
-                onDeleteEvent = { evt -> viewModel.deleteCalendarEvent(evt.id) },
-            )
-            TogetherSection.DATES -> VirtualDatesSection(
-                dates = dates.filter { it.status == VirtualDateStatus.PLANNED || it.status == VirtualDateStatus.ACTIVE },
-                onPlanDate = viewModel::openPlanDateDialog,
-                onStartDate = viewModel::startOrOpenDateSession,
-                onCancelDate = viewModel::cancelVirtualDate,
-            )
-            TogetherSection.HISTORY -> DateHistorySection(
-                dates = dates.filter { it.status == VirtualDateStatus.COMPLETED || it.status == VirtualDateStatus.CANCELLED },
-                onDeleteDate = { d -> viewModel.deleteVirtualDate(d.id) },
-            )
+        AnimatedContent(targetState = uiState.selectedSection, label = "together_section") { section ->
+            when (section) {
+                TogetherSection.CALENDAR -> CalendarSection(
+                    events = events,
+                    onAddEvent = viewModel::openCreateCalendarDialog,
+                    onEditEvent = viewModel::openEditCalendarDialog,
+                    onDeleteEvent = { evt -> viewModel.deleteCalendarEvent(evt.id) },
+                )
+                TogetherSection.DATES -> VirtualDatesSection(
+                    dates = dates.filter { it.status == VirtualDateStatus.PLANNED || it.status == VirtualDateStatus.ACTIVE },
+                    onPlanDate = viewModel::openPlanDateDialog,
+                    onStartDate = viewModel::startOrOpenDateSession,
+                    onCancelDate = viewModel::cancelVirtualDate,
+                )
+                TogetherSection.HISTORY -> DateHistorySection(
+                    dates = dates.filter { it.status == VirtualDateStatus.COMPLETED || it.status == VirtualDateStatus.CANCELLED },
+                    onDeleteDate = { d -> viewModel.deleteVirtualDate(d.id) },
+                )
+            }
         }
     }
 

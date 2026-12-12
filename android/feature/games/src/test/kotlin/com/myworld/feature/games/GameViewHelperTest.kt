@@ -49,4 +49,22 @@ class GameViewHelperTest {
         assertEquals(1, GameViewHelper.seatForUser(session, "u1"))
         assertEquals(2, GameViewHelper.seatForUser(session, "u2"))
     }
+
+    @Test
+    fun `ludoBoardCoordinates maps yards, opposite start cells, home stretch, and home cleanly`() {
+        val p1Yard = listOf(1.5f to 1.5f, 4.5f to 1.5f, 1.5f to 4.5f, 4.5f to 4.5f)
+        assertEquals(1.5f to 1.5f, GameViewHelper.ludoBoardCoordinates(1, 0, -1, p1Yard))
+
+        val (p1StartX, p1StartY) = GameViewHelper.ludoBoardCoordinates(1, 0, 0, p1Yard)
+        val (p2StartX, p2StartY) = GameViewHelper.ludoBoardCoordinates(2, 0, 0, p1Yard)
+        assertTrue(p1StartX in 1f..2f && p1StartY in 6f..7f)
+        assertTrue(p2StartX in 13f..14f && p2StartY in 8f..9f)
+
+        val (p1StretchX, p1StretchY) = GameViewHelper.ludoBoardCoordinates(1, 1, 51, p1Yard)
+        assertEquals(1.5f, p1StretchX)
+        assertEquals(7.5f, p1StretchY)
+
+        val (p2HomeX, p2HomeY) = GameViewHelper.ludoBoardCoordinates(2, 0, 56, p1Yard)
+        assertTrue(p2HomeX > 7.5f && p2HomeY == 7.5f)
+    }
 }

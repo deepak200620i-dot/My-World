@@ -89,11 +89,12 @@ class CalendarReminderWorker @AssistedInject constructor(
         }
 
         val notification = NotificationCompat.Builder(applicationContext, MyWorldNotificationChannels.CALENDAR)
-            .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
+            .setSmallIcon(R.drawable.ic_stat_myworld)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .apply {
                 if (pendingIntent != null) setContentIntent(pendingIntent)
             }

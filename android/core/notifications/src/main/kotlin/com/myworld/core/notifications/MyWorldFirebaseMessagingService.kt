@@ -99,21 +99,27 @@ class MyWorldFirebaseMessagingService : FirebaseMessagingService() {
         }
 
         val notification = NotificationCompat.Builder(applicationContext, channelId)
-            .setSmallIcon(if (isCallRing) android.R.drawable.sym_action_call else android.R.drawable.sym_action_chat)
+            .setSmallIcon(R.drawable.ic_stat_myworld)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(!isCallRing)
+            .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
             .setPriority(if (isCallRing) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
             .apply {
-                if (isCallRing) setCategory(NotificationCompat.CATEGORY_CALL)
+                if (isCallRing) {
+                    setCategory(NotificationCompat.CATEGORY_CALL)
+                    if (pendingIntent != null) setFullScreenIntent(pendingIntent, true)
+                }
                 if (pendingIntent != null) setContentIntent(pendingIntent)
             }
             .build()
 
-        NotificationManagerCompat.from(applicationContext).notify(
-            if (isCallRing) NOTIF_ID_CALL else NOTIF_ID_MESSAGE,
-            notification,
-        )
+        runCatching {
+            NotificationManagerCompat.from(applicationContext).notify(
+                if (isCallRing) NOTIF_ID_CALL else NOTIF_ID_MESSAGE,
+                notification,
+            )
+        }
     }
 
     private companion object {

@@ -1,5 +1,16 @@
 # Changelog — My World
 
+## [1.0.1] - 2026-12-12 (Two-Device QA Fixes & UI/UX Polish)
+### Fixed
+- Incoming call crash loop on Android 12–16 (`CallNotificationHelper`: `setFullScreenIntent(..., true)`, `setOngoing(true)`, `safePartnerName`, safe `runCatching` fallback from `CallStyle`, Activity-launched Answer intent, runtime `RECORD_AUDIO`/`CAMERA` permission checks via `MainActivity` before `ActiveCallForegroundService.start`).
+- WebSocket event dropping (`collectLatest` -> `collect` in `SessionViewModel` and `WebRtcCallController`) and ignored notification `"open_tab"` extras in `MainActivity`.
+
+### Added
+- `CallRingtoneController` for incoming device ringtone + vibration loop and outgoing ringback tone.
+- `InAppSoundEffectPlayer`, `ic_stat_myworld` notification icon, audio-configured `*_v2` notification channels in `MyWorldNotificationChannels`, WebSocket message/mood/calendar/game chimes + local heads-up alerts in `SessionViewModel`, and `"Test Sound & Alert"` diagnostic trigger in Settings.
+- Custom adaptive launcher icon (`ic_launcher` / `ic_launcher_round`), `MyWorldTypography`, `MyWorldShapes`, pulsing `PartnerAvatar`, circular call buttons (`CallingScreens`), Material Rounded icons & Compose transitions across all screens, and a visual 15×15 cross-shaped 2D Ludo board (`GamesScreen`).
+- Regression unit tests (`CallNotificationHelperTest`, `GameViewHelperTest` Ludo coordinates); verified `29/29` Android unit tests, `:app:assembleDebug`, and `:app:assembleRelease` (`lintVitalRelease` clean).
+
 ## [1.0.0] - 2026-12-08 (M9 Release Prep & Hardening)
 ### Added
 - Backend production hardening: `SecurityConfig` HTTP security headers (`nosniff`, `DENY`, `no-referrer`, `no-store`), `application-prod.yml`, non-root multi-stage `backend/Dockerfile`, and `SecurityHardeningTest`.

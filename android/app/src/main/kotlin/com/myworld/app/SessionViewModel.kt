@@ -1,5 +1,6 @@
 package com.myworld.app
 
+import android.content.Context
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -17,9 +18,12 @@ import com.myworld.core.network.MoodRepository
 import com.myworld.core.network.MyWorldApiClient
 import com.myworld.core.network.SessionRepository
 import com.myworld.core.network.TogetherRepository
+import com.myworld.core.notifications.InAppSoundEffectPlayer
+import com.myworld.core.notifications.MyWorldNotificationChannels
 import com.myworld.core.notifications.NotificationDiagnostics
 import com.myworld.feature.calling.WebRtcCallController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -27,6 +31,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SessionViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val sessionRepository: SessionRepository,
     private val chatRepository: ChatRepository,
     private val moodRepository: MoodRepository,
@@ -35,6 +40,7 @@ class SessionViewModel @Inject constructor(
     private val apiClient: MyWorldApiClient,
     private val webSocketClient: ChatWebSocketClient,
     private val notificationDiagnostics: NotificationDiagnostics,
+    private val soundEffectPlayer: InAppSoundEffectPlayer,
     val callController: WebRtcCallController,
 ) : ViewModel() {
 
@@ -58,6 +64,7 @@ class SessionViewModel @Inject constructor(
     }
 
     init {
+        MyWorldNotificationChannels.ensureCreated(context)
         ProcessLifecycleOwner.get().lifecycle.addObserver(processObserver)
 
         viewModelScope.launch {
@@ -71,22 +78,68 @@ class SessionViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            webSocketClient.events.collectLatest { event ->
-                val linked = sessionRepository.state.value as? AppSessionState.Linked ?: return@collectLatest
+            webSocketClient.events.collect { event ->
+                val linked = sessionRepository.state.value as? AppSessionState.Linked ?: return@collect
+                val partner = linked.couple.members.firstOrNull { it.userId != linked.user.id }
+                val partnerName = partner?.sharedNickname?.takeIf { it.isNotBlank() }
+                    ?: partner?.displayName
+                    ?: "Partner"
+
                 when (event) {
-                    is CoupleRealtimeEvent.MessageCreated,
+                    is CoupleRealtimeEvent.MessageCreated -> {
+                        chatRepository.handleRealtimeEvent(linked.couple.id, linked.user.id, event)
+                        if (event.message.senderId != linked.user.id) {
+                            soundEffectPlayer.playMessageChime()
+                            val preview = event.message.body?.takeIf { it.isNotBlank() }
+                                ?: when (event.message.messageType) {
+                                    "STICKER", "GIF" -> "Sent you a ${event.message.messageType.lowercase()}"
+                                    "VOICE_NOTE" -> "Sent you a voice note"
+                                    else -> "Sent you a message"
+                                }
+                            soundEffectPlayer.postLocalAlert(
+                                notificationId = 2001,
+                                channelId = MyWorldNotificationChannels.MESSAGES,
+                                title = partnerName,
+                                body = preview.take(120),
+                                openTab = "chat",
+                            )
+                        }
+                    }
                     is CoupleRealtimeEvent.MessageReceipt,
                     is CoupleRealtimeEvent.MessageDeleted,
                     -> chatRepository.handleRealtimeEvent(linked.couple.id, linked.user.id, event)
                     CoupleRealtimeEvent.CoupleSettingsUpdated ->
                         runCatching { sessionRepository.refreshCoupleState() }
-                    CoupleRealtimeEvent.MoodUpdated ->
+                    CoupleRealtimeEvent.MoodUpdated -> {
                         runCatching { moodRepository.refreshMoods(linked.couple.id) }
+                        soundEffectPlayer.playAlertChime()
+                        soundEffectPlayer.postLocalAlert(
+                            notificationId = 2002,
+                            channelId = MyWorldNotificationChannels.MOOD,
+                            title = "$partnerName updated their mood",
+                            body = "Open Home to check in on how they're feeling",
+                            openTab = "home",
+                        )
+                    }
                     CoupleRealtimeEvent.CalendarChanged,
                     CoupleRealtimeEvent.VirtualDateChanged,
-                    -> runCatching { togetherRepository.refreshAll(linked.couple.id) }
-                    is CoupleRealtimeEvent.GameStateUpdated ->
+                    -> {
+                        runCatching { togetherRepository.refreshAll(linked.couple.id) }
+                        soundEffectPlayer.playAlertChime()
+                    }
+                    is CoupleRealtimeEvent.GameStateUpdated -> {
                         runCatching { gameRepository.onRealtimeSessionUpdated(event.session) }
+                        if (event.session.status == "IN_PROGRESS" && event.session.currentTurnUserId == linked.user.id) {
+                            soundEffectPlayer.playAlertChime()
+                            soundEffectPlayer.postLocalAlert(
+                                notificationId = 2003,
+                                channelId = MyWorldNotificationChannels.GAMES,
+                                title = "Your turn in ${event.session.gameType.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }}",
+                                body = "$partnerName just made a move",
+                                openTab = "games",
+                            )
+                        }
+                    }
                     is CoupleRealtimeEvent.TypingState,
                     is CoupleRealtimeEvent.CallSignal,
                     -> Unit

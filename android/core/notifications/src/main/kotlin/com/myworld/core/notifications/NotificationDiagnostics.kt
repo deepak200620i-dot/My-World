@@ -28,6 +28,7 @@ data class NotificationDiagnosticsSnapshot(
 class NotificationDiagnostics @Inject constructor(
     @ApplicationContext private val context: Context,
     private val apiClient: MyWorldApiClient,
+    private val soundEffectPlayer: InAppSoundEffectPlayer,
 ) {
     fun inspect(): NotificationDiagnosticsSnapshot {
         MyWorldNotificationChannels.ensureCreated(context)
@@ -61,5 +62,21 @@ class NotificationDiagnostics @Inject constructor(
                 apiClient.registerFcmToken(token)
             }
         }
+    }
+
+    fun sendTestNotification(): Boolean {
+        val snapshot = inspect()
+        soundEffectPlayer.playAlertChime()
+        if (!snapshot.notificationsEnabled || !snapshot.postPermissionGranted) {
+            return false
+        }
+        soundEffectPlayer.postLocalAlert(
+            notificationId = 9001,
+            channelId = MyWorldNotificationChannels.MESSAGES,
+            title = "My World",
+            body = "Sound and notifications are active for you two!",
+            openTab = "home",
+        )
+        return true
     }
 }

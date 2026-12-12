@@ -17,6 +17,7 @@ import androidx.core.app.Person
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.myworld.core.notifications.MyWorldNotificationChannels
+import com.myworld.core.notifications.R as NotificationR
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -25,30 +26,41 @@ object CallNotificationHelper {
     const val ACTION_ANSWER = "com.myworld.app.call.ANSWER"
     const val ACTION_DECLINE = "com.myworld.app.call.DECLINE"
     const val ACTION_HANGUP = "com.myworld.app.call.HANGUP"
+    const val EXTRA_CALL_ACTION = "call_action"
+    const val EXTRA_CALL_ACTION_ANSWER = "ANSWER"
+
+    fun safePartnerName(partnerName: String): String = partnerName.trim().ifEmpty { "Partner" }
 
     fun buildOngoingNotification(context: Context, partnerName: String): Notification {
         MyWorldNotificationChannels.ensureCreated(context)
-        val person = Person.Builder().setName(partnerName).build()
+        val safeName = safePartnerName(partnerName)
+        val person = Person.Builder().setName(safeName).build()
         val hangUpIntent = PendingIntent.getBroadcast(
             context,
             301,
             Intent(context, CallActionReceiver::class.java).setAction(ACTION_HANGUP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            PendingIntent.getActivity(
-                context,
-                300,
-                it.apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+        val launchIntent = buildLaunchActivityPendingIntent(context, requestCode = 300, callAction = null)
+        return runCatching {
+            NotificationCompat.Builder(context, MyWorldNotificationChannels.CALLS)
+                .setSmallIcon(NotificationR.drawable.ic_stat_myworld)
+                .setStyle(NotificationCompat.CallStyle.forOngoingCall(person, hangUpIntent))
+                .setOngoing(true)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .apply { if (launchIntent != null) setContentIntent(launchIntent) }
+                .build()
+        }.getOrElse {
+            NotificationCompat.Builder(context, MyWorldNotificationChannels.CALLS)
+                .setSmallIcon(NotificationR.drawable.ic_stat_myworld)
+                .setContentTitle(safeName)
+                .setContentText("Ongoing call")
+                .setOngoing(true)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .addAction(0, "End", hangUpIntent)
+                .apply { if (launchIntent != null) setContentIntent(launchIntent) }
+                .build()
         }
-        return NotificationCompat.Builder(context, MyWorldNotificationChannels.CALLS)
-            .setSmallIcon(android.R.drawable.sym_action_call)
-            .setStyle(NotificationCompat.CallStyle.forOngoingCall(person, hangUpIntent))
-            .setOngoing(true)
-            .apply { if (launchIntent != null) setContentIntent(launchIntent) }
-            .build()
     }
 
     fun showIncomingNotification(context: Context, partnerName: String, isVideo: Boolean) {
@@ -58,41 +70,89 @@ object CallNotificationHelper {
             return
         }
         MyWorldNotificationChannels.ensureCreated(context)
-        val person = Person.Builder().setName(partnerName).build()
+        val safeName = safePartnerName(partnerName)
+        val person = Person.Builder().setName(safeName).build()
         val declineIntent = PendingIntent.getBroadcast(
             context,
             302,
             Intent(context, CallActionReceiver::class.java).setAction(ACTION_DECLINE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val answerIntent = PendingIntent.getBroadcast(
+        val answerActivityIntent = buildLaunchActivityPendingIntent(
+            context = context,
+            requestCode = 303,
+            callAction = EXTRA_CALL_ACTION_ANSWER,
+        )
+        val answerFallbackIntent = PendingIntent.getBroadcast(
             context,
-            303,
+            305,
             Intent(context, CallActionReceiver::class.java).setAction(ACTION_ANSWER),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            PendingIntent.getActivity(
-                context,
-                304,
-                it.apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+        val answerIntent = answerActivityIntent ?: answerFallbackIntent
+        val fullScreenIntent = buildLaunchActivityPendingIntent(context, requestCode = 304, callAction = null)
+        val callLabel = if (isVideo) "Incoming video call" else "Incoming voice call"
+
+        val notif = runCatching {
+            NotificationCompat.Builder(context, MyWorldNotificationChannels.CALLS)
+                .setSmallIcon(NotificationR.drawable.ic_stat_myworld)
+                .setContentTitle(safeName)
+                .setContentText(callLabel)
+                .setStyle(NotificationCompat.CallStyle.forIncomingCall(person, declineIntent, answerIntent))
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .apply {
+                    if (fullScreenIntent != null) {
+                        setContentIntent(fullScreenIntent)
+                        setFullScreenIntent(fullScreenIntent, true)
+                    }
+                }
+                .build()
+        }.getOrElse {
+            NotificationCompat.Builder(context, MyWorldNotificationChannels.CALLS)
+                .setSmallIcon(NotificationR.drawable.ic_stat_myworld)
+                .setContentTitle(safeName)
+                .setContentText(callLabel)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .addAction(0, "Decline", declineIntent)
+                .addAction(0, "Answer", answerIntent)
+                .apply {
+                    if (fullScreenIntent != null) {
+                        setContentIntent(fullScreenIntent)
+                        setFullScreenIntent(fullScreenIntent, true)
+                    }
+                }
+                .build()
         }
-        val notif = NotificationCompat.Builder(context, MyWorldNotificationChannels.CALLS)
-            .setSmallIcon(android.R.drawable.sym_action_call)
-            .setContentText(if (isVideo) "Incoming video call" else "Incoming voice call")
-            .setStyle(NotificationCompat.CallStyle.forIncomingCall(person, declineIntent, answerIntent))
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setAutoCancel(true)
-            .apply { if (launchIntent != null) setContentIntent(launchIntent) }
-            .build()
-        NotificationManagerCompat.from(context).notify(CALL_NOTIFICATION_ID, notif)
+
+        runCatching { NotificationManagerCompat.from(context).notify(CALL_NOTIFICATION_ID, notif) }
+    }
+
+    private fun buildLaunchActivityPendingIntent(
+        context: Context,
+        requestCode: Int,
+        callAction: String?,
+    ): PendingIntent? {
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
+        intent.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        if (callAction != null) {
+            intent.putExtra(EXTRA_CALL_ACTION, callAction)
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     fun dismiss(context: Context) {
-        NotificationManagerCompat.from(context).cancel(CALL_NOTIFICATION_ID)
+        runCatching { NotificationManagerCompat.from(context).cancel(CALL_NOTIFICATION_ID) }
     }
 }
 
@@ -117,6 +177,11 @@ class ActiveCallForegroundService : Service() {
         val partnerName = intent?.getStringExtra(EXTRA_PARTNER_NAME) ?: "Partner"
         val withCamera = intent?.getBooleanExtra(EXTRA_WITH_CAMERA, false) == true
 
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         val notif = CallNotificationHelper.buildOngoingNotification(this, partnerName)
         var types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
@@ -128,7 +193,11 @@ class ActiveCallForegroundService : Service() {
         ) {
             types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
         }
-        ServiceCompat.startForeground(this, CallNotificationHelper.CALL_NOTIFICATION_ID, notif, types)
+        runCatching {
+            ServiceCompat.startForeground(this, CallNotificationHelper.CALL_NOTIFICATION_ID, notif, types)
+        }.onFailure {
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 
@@ -137,15 +206,18 @@ class ActiveCallForegroundService : Service() {
         private const val EXTRA_WITH_CAMERA = "with_camera"
 
         fun start(context: Context, partnerName: String, withCamera: Boolean) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                return
+            }
             val intent = Intent(context, ActiveCallForegroundService::class.java).apply {
                 putExtra(EXTRA_PARTNER_NAME, partnerName)
                 putExtra(EXTRA_WITH_CAMERA, withCamera)
             }
-            ContextCompat.startForegroundService(context, intent)
+            runCatching { ContextCompat.startForegroundService(context, intent) }
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, ActiveCallForegroundService::class.java))
+            runCatching { context.stopService(Intent(context, ActiveCallForegroundService::class.java)) }
             CallNotificationHelper.dismiss(context)
         }
     }

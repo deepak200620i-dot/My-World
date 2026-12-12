@@ -1,5 +1,12 @@
 package com.myworld.feature.home
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -12,14 +19,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Mood
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -141,12 +158,29 @@ fun HomeRoute(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "My World",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Favorite,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(26.dp),
+                )
+                Text(
+                    text = "My World",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             TextButton(onClick = viewModel::refreshAll, enabled = !uiState.isSyncing) {
+                Icon(
+                    imageVector = Icons.Rounded.Sync,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
                 Text("Sync")
             }
         }
@@ -164,8 +198,20 @@ fun HomeRoute(
         }
 
         // Signature Love Clock Card
+        val heartPulse = rememberInfiniteTransition(label = "heart_beat")
+        val heartScale by heartPulse.animateFloat(
+            initialValue = 1.0f,
+            targetValue = 1.18f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "heart_scale",
+        )
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = clockPalette.container),
         ) {
@@ -186,18 +232,21 @@ fun HomeRoute(
                             imageUrl = null,
                             backgroundColor = clockPalette.accent,
                             contentColor = clockPalette.onAccent,
+                            size = 52.dp,
+                            isActivePulse = true,
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = myName,
                             style = MaterialTheme.typography.labelMedium,
                             color = clockPalette.onContainer,
                         )
                     }
-                    Text(
-                        text = "♥",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = clockPalette.accent,
+                    Icon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = null,
+                        tint = clockPalette.accent,
+                        modifier = Modifier.size((28 * heartScale).dp),
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         PartnerAvatar(
@@ -205,8 +254,10 @@ fun HomeRoute(
                             imageUrl = null,
                             backgroundColor = clockPalette.accent,
                             contentColor = clockPalette.onAccent,
+                            size = 52.dp,
+                            isActivePulse = true,
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = partnerName,
                             style = MaterialTheme.typography.labelMedium,
@@ -246,6 +297,12 @@ fun HomeRoute(
                         color = clockPalette.onContainer,
                     )
                     OutlinedButton(onClick = viewModel::openClockEditor) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(if (elapsed == null) "Set Date" else "Customize")
                     }
                 }
@@ -253,11 +310,22 @@ fun HomeRoute(
         }
 
         // Mood Status Section
-        Text(
-            text = "Mood Status",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Mood,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = "Mood Status",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
 
         MoodCard(
             ownerLabel = "$partnerName's Mood",
@@ -381,6 +449,12 @@ private fun MoodCard(
             }
             if (actionLabel != null && onAction != null) {
                 OutlinedButton(onClick = onAction) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(actionLabel)
                 }
             }
